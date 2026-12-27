@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Matchle – Galerie</title>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>body{margin:16px;background:#2a2047;color:#fbeed3;font:12px "Barlow Semi Condensed"}div{display:inline-block;text-align:center;margin:4px;width:84px}canvas{display:block;margin:auto}#e canvas{display:inline-block;margin:5px}</style>
+<section id="s"></section><section id="e"></section>
+<script src="../js/texte.js"></script><script src="../js/zeichnen.js"></script>
+<script>
+document.fonts.load('20px "Bowlby One"').then(() => {
+  const { bild, Z, etikett } = Matchle.Zeichnen, li = [];
+  for (let i = 0; i < 6; i++) li.push(['stein' + i]); for (let i = 1; i < 8; i++) li.push(['fw' + i]);
+  li.push(['asche', 1], ['asche', 2], ['kiste', 1], ['kiste', 2], ['kiste', 3], ['kette', 1], ['kette', 2], ['kohle', 1], ['kohle', 2], ['eis', 1], ['eis', 2], ['wachs'], ['siegel', 10], ['siegel', 23], ['mauerU'], ['mauerR'], ['zuender', 12], ['zuender', 3], ['paket'], ['granit', 1], ['granit', 2], ['gitter'], ['schluessel'], ['spinne', 3], ['netz'], ['honig'], ['katze', 2], ['chamaeleon', 4], ['tresor', 3], ['tresor', 2], ['wirbel'], ['wolke'], ['birne', 0], ['birne', 1], ['kugel'], ['loch'], ['maulwurf'], ['loescher', 3], ['schaum'], ['zwilling', 1], ['zwilling', 3, 1], ['geist']);
+  Matchle.POWERUPS.slice(6).forEach((p) => li.push([p.id])); li.push(['funke'], ['stern', 1], ['stern', 0], ['hand']);
+  for (const [n, a, b] of li) { const d = document.createElement('div'), v = bild(n, 112, a, b); v.style.width = '84px'; d.append(v, n + (a == null ? '' : ' ' + a)); s.append(d); }
+  for (const a of [0, 0.5, 1]) { const v = bild('laterne', 60, a, 0, 2.4); v.style.width = '84px'; const d = document.createElement('div'); d.append(v, 'laterne ' + a); s.append(d); }
+  { const v = bild('speier', 60, 0, 0, 2.4); v.style.width = '84px'; const d = document.createElement('div'); d.append(v, 'speier'); s.append(d); }
+  for (let i = 0; i < 30; i++) { const v = document.createElement('canvas'); etikett(v, i, 180); v.style.width = '180px'; e.append(v); }
+});
+</script></html>

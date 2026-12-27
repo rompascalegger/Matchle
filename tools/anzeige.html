@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Matchle – Anzeigetest</title>
+<style>body{font:15px/1.5 system-ui;margin:16px;background:#222;color:#eee}#platz{position:fixed;right:10px;top:10px;width:560px;height:640px}#buehne{position:fixed;inset:0;pointer-events:none}pre{white-space:pre-wrap;max-width:620px}</style>
+<h1>Anzeigetest</h1><p id="st">…</p><pre id="aus"></pre>
+<div id="platz"></div><div id="holz" style="position:fixed;right:10px;bottom:10px;width:400px;height:50px"></div><canvas id="buehne"></canvas>
+<script src="../js/texte.js"></script><script src="../js/level-daten.js"></script><script src="../js/kern.js"></script><script src="../js/bot.js"></script><script src="../js/zeichnen.js"></script><script src="../js/ton.js"></script><script src="../js/effekte.js"></script><script src="../js/brett.js"></script>
+<script>
+// Spielt jedes Level mit Zufallszügen und Werkzeugen durch die echte Anzeige, mit schneller Uhr,
+// und vergleicht nach jedem Zug Bild und Regelkern.
+const { Kern: K, Brett: V, LEVEL, POWERUPS, Effekte: E } = Matchle, D = document;
+const q = new URLSearchParams(location.search), von = +(q.get('von') || 1), bis = +(q.get('bis') || 300), Z = +(q.get('zuege') || 14);
+V.init(D.getElementById('buehne'), D.getElementById('platz')); V._test.halt(); const abw = V._test.an(), st = D.getElementById('st'), fehler = [];
+window.addEventListener('error', (e) => fehler.push(e.message)); window.addEventListener('unhandledrejection', (e) => fehler.push(String(e.reason && e.reason.stack || e.reason)));
+async function vor(p) { let ok = false, n = 0; p.then(() => { ok = true; }, (e) => { ok = true; fehler.push(String(e.stack)); }); while (!ok) { V._test.takt(0.03); if (++n % 24 === 0) V._test.male(); for (let k = 0; k < 6; k++) await null; if (n > 4000) { fehler.push('hängt'); break; } } return n; }
+(async () => {
+  const tools = POWERUPS.filter((p) => p.art !== 'fw' && p.id !== 'feder'), boom = {}; let zuege = 0, dauer = 0; const t0 = Date.now();
+  for (let nr = von; nr <= bis; nr++) {
+    const L = LEVEL[nr - 1], S = K.neu(L, nr * 77 + 5, {}), r = { r: nr * 3 }; V.lade(S); V.setzeHolz({ a: 1, ziel: 1, lebt: true, zg: 9, marken: [0.3, 0.1] }); await vor(V.regne());
+    for (let k = 0; k < Z && S.status === 'spiel'; k++) {
+      let ph; const fw = []; for (let i = 0; i < S.z.length; i++) if (S.z[i] && S.z[i].it && S.z[i].it.sp) fw.push(i);
+      if (k % 5 === 4) { const p = tools[(nr + k) % tools.length], fe = []; for (let i = 0; i < S.z.length; i++) if (K.farbe(S, i) >= 0 && K.greifbar(S, i)) fe.push(i); const i = fe[K.ri(r, fe.length)], o = { i }; if (p.wahl === 'paar') { const a = fe.find((x) => x % S.w < S.w - 1 && fe.includes(x + 1) && !K.wandZwischen(S, x, x + 1)); if (a == null) continue; o.i = a; o.j = a + 1; } if (p.wahl === 'pfad') o.pfad = fe.slice(0, 5); if (i == null) continue; boom[p.id] = 1; ph = K.werkzeug(S, p.id, o, true); }
+      else { const zs = K.zuege(S), mitFw = zs.filter((m) => fw.includes(m.a) || fw.includes(m.b)), doppelt = zs.filter((m) => m.b != null && fw.includes(m.a) && fw.includes(m.b)), li = doppelt.length ? doppelt : mitFw.length && k % 2 ? mitFw : zs; ph = K.zug(S, li[K.ri(r, li.length)], true); }
+      ph.forEach((p) => (p.ev || []).forEach((e) => { boom[e.e] = (boom[e.e] || 0) + 1; if (e.e === 'boom') boom['boom' + e.s] = 1; if (e.e === 'kombo') boom[`k${e.a}-${e.b}`] = 1; }));
+      dauer += await vor(V.spiele(ph)); zuege++;
+    }
+    if (S.status === 'sieg') { S.mv = 4; await vor(V.spiele(K.finale(S, true))); }
+    st.textContent = `Level ${nr}, ${zuege} Züge, Abweichungen: ${abw.length}, Fehler: ${fehler.length}`; if (nr % 3 === 0) await new Promise((r2) => setTimeout(r2));
+  }
+  // jedes Feuerwerk einzeln und mit jedem anderen, auf Brettern mit allen Hindernissen
+  let paare = 0;
+  for (let a = 1; a <= 7; a++) for (let b = 0; b <= 7; b++) for (const nr of [3, 47, 96, 128, 175, 218, 245, 268, 288, 299]) {
+    const S = K.neu(LEVEL[nr - 1], a * 100 + b * 7 + nr, {}), li = []; for (let i = 0; i < S.z.length; i++) if (i % S.w < S.w - 1 && K.greifbar(S, i) && S.z[i + 1] && K.greifbar(S, i + 1) && S.z[i].it.k === 0 && S.z[i + 1].it.k === 0 && !S.z[i].it.t && !S.z[i + 1].it.t && !K.wandZwischen(S, i, i + 1) && !K.imRegen(S, i) && !K.imRegen(S, i + 1)) li.push(i);
+    if (!li.length) continue; const i = li[li.length >> 1]; Object.assign(S.z[i].it, { sp: a, c: -1 }); if (b) Object.assign(S.z[i + 1].it, { sp: b, c: -1 }); V.lade(S); const m = b ? { a: i, b: i + 1 } : { a: i }; if (!K.erlaubt(S, m)) { fehler.push('nicht erlaubt ' + a + '-' + b); continue; } const ph = K.zug(S, m, true); await vor(V.spiele(ph)); paare++;
+  }
+  window.ERGEBNIS = { paare, zuege, sekProZug: (dauer * 0.03 / zuege).toFixed(2), abw: abw.slice(0, 40), nAbw: abw.length, fehler: fehler.slice(0, 10), boom, s: (Date.now() - t0) / 1000 };
+  D.getElementById('aus').textContent = 'FERTIG\n' + JSON.stringify(window.ERGEBNIS, null, 1);
+})();
+</script></html>

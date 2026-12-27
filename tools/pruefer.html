@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Matchle – Prüfer</title>
+<style>body{font:15px/1.5 system-ui;margin:24px;max-width:900px}#st{font-weight:700;font-size:18px}.ok{color:#137a3a}.nein{color:#b3171f}pre{background:#f4f1ea;padding:12px;white-space:pre-wrap}</style>
+<h1>Prüfer</h1>
+<p>Spielt jede gespeicherte Lösung mit dem aktuellen Regelkern nach. Nach jeder Änderung an <code>kern.js</code> oder <code>level-daten.js</code> öffnen.</p>
+<p id="st">prüft …</p><pre id="aus"></pre>
+<script src="../js/texte.js"></script><script src="../js/kern.js"></script><script src="../js/bot.js"></script><script src="../js/level-daten.js"></script>
+<script>
+const { Kern: K, Bot: B, LEVEL, SCHACHTELN, POWERUPS, HINDERNIS } = Matchle, F = [];
+const klage = (t) => { if (F.length < 60) F.push(t); else if (F.length === 60) F.push('…'); };
+
+// Kommt Hindernis h im Level vor?
+function hat(L, h) {
+  if (h === 'band') return !!(L.band && L.band.length);
+  if (h === 'tor') return !!(L.tor && L.tor.length);
+  if (h === 'regen') return !!L.regen;
+  if (h === 'maulwurf') return !!L.maul;
+  if (h === 'mauer') return L.d.some((e) => e[0] === 'mauerR' || e[0] === 'mauerU');
+  return L.d.some((e) => e[0] === h);
+}
+// Das Brett muss nach jedem Zug in sich stimmen
+function gesund(S, wo) {
+  const st = S.L._st, ids = new Set();
+  for (let i = 0; i < S.z.length; i++) {
+    const z = S.z[i]; if (!z) continue;
+    if (z.it) { if (ids.has(z.it.id)) klage(wo + ': Stein doppelt'); ids.add(z.it.id); }
+    if (!z.it && (st.quell[i] || (st.auf[i] >= 0 && K.beweglich(S, st.auf[i]) && !(i - st.auf[i] === S.w && S.z[st.auf[i]].wb)))) klage(wo + ': Feld ' + i + ' blieb leer');
+    if (z.it && z.it.k === 0 && !z.it.sp && !(z.it.c >= 0)) klage(wo + ': Stein ohne Farbe');
+    if (z.it && z.it.t === 'teil' && !(S.z[z.it.x].it && ['laterne', 'speier'].includes(S.z[z.it.x].it.t))) klage(wo + ': verwaistes Teil');
+  }
+  if (K.gruppen(S).length && S.status === 'spiel') klage(wo + ': fertiger Treffer liegen geblieben');
+  if (S.status === 'spiel' && !K.zuege(S, 1).length) klage(wo + ': kein Zug mehr möglich');
+  S.ziele.forEach((g) => { if (g.r < 0) klage(wo + ': Ziel unter null'); });
+}
+
+let loes = 0, zuege = 0, wz = 0; const zeilen = [];
+async function los() {
+  if (LEVEL.length !== 300) klage('Es sind ' + LEVEL.length + ' statt 300 Level');
+  if (POWERUPS.length !== 30) klage('Es sind ' + POWERUPS.length + ' statt 30 Powerups');
+  if (new Set(SCHACHTELN.map((s) => s.h)).size !== 30) klage('Hindernisse sind nicht 30 verschiedene');
+  for (let n = 1; n <= LEVEL.length; n++) {
+    const L = LEVEL[n - 1], b = Math.floor((n - 1) / 10);
+    if (!L) { klage('Level ' + n + ' fehlt'); continue; }
+    // alle zehn Level etwas Neues – und nichts davor
+    if (!hat(L, SCHACHTELN[b].h)) klage(`Level ${n}: neues Hindernis ${SCHACHTELN[b].h} fehlt`);
+    for (let q = b + 1; q < 30; q++) if (hat(L, SCHACHTELN[q].h)) klage(`Level ${n}: ${SCHACHTELN[q].h} kommt zu früh`);
+    if (!L.lo || L.lo.length < 5) klage(`Level ${n}: nur ${L.lo ? L.lo.length : 0} belegte Startwerte`);
+    let rest = 99;
+    for (const [seed, lo] of L.lo || []) {
+      const r = B.pruefe(L, seed, lo); loes++; zuege += lo.length / 2;
+      if (!r.ok) klage(`Level ${n}, Start ${seed}: Lösung geht nicht auf`); else rest = Math.min(rest, r.rest);
+    }
+    if (rest < 1) klage(`Level ${n}: Lösung ohne Reserve`);
+    // Zufallspartie mit allen Werkzeugen: darf nie hängen oder ein kaputtes Brett hinterlassen
+    const S = K.neu(L, n * 13 + 7, {}), z = { r: n }; const anf = K.klon(S);
+    const tools = POWERUPS.filter((p) => p.art !== 'fw' && p.id !== 'feder');
+    for (let k = 0; k < 26 && S.status === 'spiel'; k++) {
+      const wo = `Level ${n}, Zufallszug ${k}`;
+      if (k % 2) {
+        const p = tools[(n * 5 + k) % tools.length], fe = []; for (let i = 0; i < S.z.length; i++) if (S.z[i] && S.z[i].it) fe.push(i);
+        const st = fe.filter((i) => K.farbe(S, i) >= 0), o = {};
+        const i = p.wahl === 'stein' ? st[K.ri(z, st.length)] : fe[K.ri(z, fe.length)];
+        if (p.wahl) o.i = i;
+        if (p.wahl === 'paar') { const pa = fe.filter((a) => K.greifbar(S, a) && a % S.w < S.w - 1 && S.z[a + 1] && K.greifbar(S, a + 1) && !K.wandZwischen(S, a, a + 1)); if (!pa.length) continue; o.i = pa[K.ri(z, pa.length)]; o.j = o.i + 1; }
+        if (p.wahl === 'pfad') o.pfad = fe.slice(3, 9);
+        if (p.wahl === 'stein' && i == null) continue;
+        K.werkzeug(S, p.id, o, true); wz++;
+        gesund(S, wo + ' (' + p.id + ')');
+      } else { const zs = K.zuege(S); K.zug(S, zs[K.ri(z, zs.length)], true); gesund(S, wo); }
+    }
+    if (S.status === 'sieg') { S.mv = 5; K.finale(S, true); }
+    void anf;
+    if (n % 10 === 0) { st.textContent = `prüft … ${n} von 300`; await new Promise((r) => setTimeout(r)); }
+  }
+  const zg = LEVEL.filter(Boolean).map((L) => L.zg);
+  aus.textContent = (F.length ? F.join('\n') : `${loes} Lösungen nachgespielt (${zuege} Züge), alle gewonnen und mit mindestens einem Zug Reserve.\nJede der 30 Schachteln bringt ihr Hindernis neu ein, keines kommt früher vor.\n${wz} Werkzeug-Einsätze in Zufallspartien ohne kaputtes Brett.`) + `\n\nZugzahl: ${Math.min(...zg)} bis ${Math.max(...zg)}, im Schnitt ${(zg.reduce((a, b) => a + b, 0) / zg.length).toFixed(1)}`;
+  st.textContent = F.length ? 'Fehler gefunden' : 'Alles in Ordnung: jedes Level ist lösbar'; st.className = F.length ? 'nein' : 'ok';
+  window.ERGEBNIS = { ok: !F.length, F };
+}
+los().catch((e) => { st.textContent = 'Abbruch: ' + e.stack; st.className = 'nein'; window.ERGEBNIS = { ok: false, F: [String(e.stack)] }; });
+</script></html>

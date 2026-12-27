@@ -1,0 +1,126 @@
+/* Matchle – Namen, Regeltexte und die Reihenfolge der 30 Schachteln.
+   Jede Schachtel hat zehn Level und bringt ein neues Hindernis mit. */
+(function (G) {
+  'use strict';
+  const M = G.Matchle = G.Matchle || {};
+
+  // h: neues Hindernis, n: Name der Schachtel, f: Farbklang des Etiketts (Grund, Motiv, Akzent)
+  M.SCHACHTELN = [
+    { h: 'asche', n: 'Aschenbrödel', f: 0 },
+    { h: 'kiste', n: 'Kistenhafen', f: 1 },
+    { h: 'kette', n: 'Kettenwerk', f: 2 },
+    { h: 'kohle', n: 'Kohlenkeller', f: 3 },
+    { h: 'eis', n: 'Frostlicht', f: 4 },
+    { h: 'wachs', n: 'Wachszieher', f: 5 },
+    { h: 'siegel', n: 'Siegelpost', f: 1 },
+    { h: 'mauer', n: 'Ziegelgasse', f: 0 },
+    { h: 'zuender', n: 'Tick-Tack', f: 3 },
+    { h: 'paket', n: 'Eilbote', f: 2 },
+    { h: 'granit', n: 'Granitpass', f: 4 },
+    { h: 'rauch', n: 'Rauchfang', f: 5 },
+    { h: 'laterne', n: 'Laternenfest', f: 0 },
+    { h: 'band', n: 'Holzfabrik', f: 1 },
+    { h: 'gitter', n: 'Schlüsseldienst', f: 2 },
+    { h: 'spinne', n: 'Dachboden', f: 5 },
+    { h: 'tor', n: 'Kaminfeger', f: 3 },
+    { h: 'honig', n: 'Honigmond', f: 1 },
+    { h: 'katze', n: 'Dachkatze', f: 4 },
+    { h: 'chamaeleon', n: 'Farbenspiel', f: 2 },
+    { h: 'tresor', n: 'Tresorraum', f: 0 },
+    { h: 'wirbel', n: 'Wirbelwind', f: 4 },
+    { h: 'regen', n: 'Regentanz', f: 5 },
+    { h: 'birne', n: 'Lichterkette', f: 3 },
+    { h: 'kugel', n: 'Glasbläser', f: 2 },
+    { h: 'maulwurf', n: 'Maulwurfshügel', f: 1 },
+    { h: 'loescher', n: 'Feuerwehrfest', f: 0 },
+    { h: 'zwilling', n: 'Zwillinge', f: 4 },
+    { h: 'geist', n: 'Geisterstunde', f: 5 },
+    { h: 'speier', n: 'Wasserspeier', f: 3 },
+  ];
+
+  // n: Name, z: Name als Ziel (Mehrzahl), t: Regel in ein, zwei Sätzen
+  M.HINDERNIS = {
+    asche: { n: 'Asche', z: 'Asche', t: 'Liegt unter den Steinen. Triff auf dem Feld, um eine Schicht wegzublasen.' },
+    kiste: { n: 'Holzkiste', z: 'Kisten', t: 'Versperrt ein Feld. Treffer direkt daneben schlagen Bretter weg.' },
+    kette: { n: 'Kette', z: 'Ketten', t: 'Der Stein darunter lässt sich nicht bewegen, passt aber in jede Reihe. Triff ihn, um die Kette zu sprengen.' },
+    kohle: { n: 'Kohle', z: 'Kohlen', t: 'Fällt mit, passt aber zu keiner Farbe. Treffer daneben zerbröseln sie.' },
+    eis: { n: 'Eisblock', z: 'Eisblöcke', t: 'Friert einen Stein ein. Treffer daneben tauen eine Schicht ab.' },
+    wachs: { n: 'Kerzenwachs', z: 'Wachs', t: 'Breitet sich nach jedem Zug aus, in dem du kein Wachs getroffen hast.' },
+    siegel: { n: 'Siegellack', z: 'Siegel', t: 'Bricht nur, wenn du daneben Steine in der Farbe des Siegels triffst. Oder mit Feuer.' },
+    mauer: { n: 'Ziegelmauer', z: 'Mauern', t: 'Steht zwischen zwei Feldern. Darüber kann nichts tauschen oder fallen, bis du direkt an der Mauer triffst.' },
+    zuender: { n: 'Zeitzünder', z: 'Zeitzünder', t: 'Zählt mit jedem Zug herunter. Bei null gehen dir drei Züge verloren. Triff ihn vorher.' },
+    paket: { n: 'Eilpaket', z: 'Pakete', t: 'Unzerstörbar. Räum die Steine darunter weg, bis das Paket unten aus dem Brett rutscht.' },
+    granit: { n: 'Granit', z: 'Granit', t: 'Treffer daneben prallen ab. Nur Feuer hilft: Feuerwerk, Glut oder Werkzeug.' },
+    rauch: { n: 'Rauch', z: 'Rauch', t: 'Verdeckt die Steine. Treffer im Rauch oder daneben lüften durch.' },
+    laterne: { n: 'Grosse Laterne', z: 'Laternen', t: 'Belegt vier Felder. Jeder Treffer daneben facht sie an, bis sie hell genug ist und alles rundum wegbrennt.' },
+    band: { n: 'Förderband', z: 'Bänder', t: 'Schiebt nach jedem Zug alles, was darauf liegt, ein Feld weiter.' },
+    gitter: { n: 'Gittertor', z: 'Gitter', t: 'Hält allem stand. Sammle alle Schlüssel auf dem Brett, dann springen sämtliche Gitter auf.' },
+    spinne: { n: 'Spinne', z: 'Spinnen', t: 'Webt jeden zweiten Zug ein Netz über einen Stein in der Nähe. Drei Treffer daneben vertreiben sie.' },
+    tor: { n: 'Kaminrohr', z: 'Rohre', t: 'Was oben in ein Rohr fällt, kommt aus dem Rohr mit derselben Farbe wieder heraus.' },
+    honig: { n: 'Honig', z: 'Honig', t: 'Hält den Stein auf dem Feld fest und tropft jeden zweiten Zug tiefer. Triff den Stein, um ihn abzuwischen.' },
+    katze: { n: 'Dachkatze', z: 'Katzen', t: 'Schläft auf einem Stein. Jeder Treffer daneben scheucht sie auf ein anderes Feld, der letzte ganz weg.' },
+    chamaeleon: { n: 'Chamäleon', z: 'Chamäleons', t: 'Wechselt nach jedem Zug die Farbe. Der kleine Punkt zeigt, welche als nächste kommt.' },
+    tresor: { n: 'Tresor', z: 'Tresore', t: 'Drei Schlösser: erst ein Treffer daneben, dann Feuer, dann noch ein Treffer.' },
+    wirbel: { n: 'Wirbelwind', z: 'Wirbelwinde', t: 'Dreht nach jedem Zug alle Steine um sich herum ein Feld weiter.' },
+    regen: { n: 'Regenwolke', z: 'Wolken', t: 'Zieht jeden Zug eine Spalte weiter. Unter ihr erlischt die Glut und Feuerwerk zündet nicht.' },
+    birne: { n: 'Lichterkette', z: 'Lämpchen', t: 'Nur das leuchtende Lämpchen lässt sich treffen. Danach springt das Licht zum nächsten.' },
+    kugel: { n: 'Glaskugel', z: 'Glaskugeln', t: 'Zerspringt, wenn sie mindestens zwei Felder am Stück fällt. Oder durch Feuer.' },
+    maulwurf: { n: 'Maulwurf', z: 'Maulwurf-Treffer', t: 'Wechselt nach jedem Zug das Loch. Triff neben dem Loch, aus dem er gerade schaut.' },
+    loescher: { n: 'Feuerlöscher', z: 'Feuerlöscher', t: 'Sprüht jeden dritten Zug Schaum über zwei Steine und löscht die Glut in der Nähe.' },
+    zwilling: { n: 'Zwillingskristall', z: 'Kristalle', t: 'Beide Hälften müssen kurz nacheinander getroffen werden, sonst heilt der Sprung wieder.' },
+    geist: { n: 'Nachtgespenst', z: 'Gespenster', t: 'Schwebt nach jedem Zug ein Feld weiter und fürchtet nur Feuer.' },
+    speier: { n: 'Wasserspeier', z: 'Wasserspeier', t: 'Der Endgegner. Friert alle vier Züge Steine ein und löscht die ganze Glut. Triff ihn von allen Seiten.' },
+  };
+
+  // Farben der Glücksbringer
+  M.FARBEN = [
+    { n: 'Herz', z: 'Herzen', g: '#e23b3f', d: '#a3182c', h: '#ff8d7e', f: '#ff5a4d' },
+    { n: 'Stern', z: 'Sterne', g: '#f7b51c', d: '#c47a08', h: '#ffe489', f: '#ffc93c' },
+    { n: 'Kleeblatt', z: 'Kleeblätter', g: '#2fa866', d: '#126b45', h: '#8fe0a0', f: '#4fdc8a' },
+    { n: 'Mond', z: 'Monde', g: '#3b7fe0', d: '#1c4aa3', h: '#a5d2ff', f: '#5aa6ff' },
+    { n: 'Blume', z: 'Blumen', g: '#a350c9', d: '#6a2590', h: '#e5a8f2', f: '#cf7bf0' },
+    { n: 'Hufeisen', z: 'Hufeisen', g: '#e9e0cf', d: '#a8987f', h: '#ffffff', f: '#fff3d8' },
+  ];
+
+  /* Die 30 Powerups.
+     art: 'fw' entsteht auf dem Brett · 'wz' Werkzeug im Spiel · 'st' Starthilfe vor dem Spiel
+     ab: Level, ab dem es im Koffer liegt · p: Preis in Funken
+     wahl: was man antippt – 'feld', 'stein', 'paar', 'pfad' oder nichts */
+  M.POWERUPS = [
+    { id: 'rakete', art: 'fw', n: 'Rakete', form: '4 in einer Reihe', t: 'Fegt eine ganze Reihe oder Spalte leer.' },
+    { id: 'frosch', art: 'fw', n: 'Knallfrosch', form: '4 im Quadrat', t: 'Trifft seine Nachbarn und springt dann auf ein Ziel.' },
+    { id: 'boeller', art: 'fw', n: 'Böller', form: '5 als L oder T', t: 'Sprengt alles im Umkreis von zwei Feldern.' },
+    { id: 'rad', art: 'fw', n: 'Feuerrad', form: '5 in einer Reihe', t: 'Holt alle Steine einer Farbe. Tausch es mit der Farbe, die du willst.' },
+    { id: 'komet', art: 'fw', n: 'Komet', form: '6 zusammen', t: 'Schlägt ein und räumt drei Reihen und drei Spalten.' },
+    { id: 'nova', art: 'fw', n: 'Supernova', form: '7 oder mehr zusammen', t: 'Trifft jedes Feld auf dem Brett.' },
+
+    { id: 'zuendholz', art: 'wz', ab: 3, p: 40, wahl: 'feld', n: 'Zündholz', t: 'Trifft ein einzelnes Feld.' },
+    { id: 'wunderkerze', art: 'wz', ab: 7, p: 80, wahl: 'feld', n: 'Wunderkerze', t: 'Brennt ein Quadrat von 3 × 3 Feldern frei.' },
+    { id: 'blasebalg', art: 'wz', ab: 10, p: 50, n: 'Blasebalg', t: 'Wirbelt alle Steine neu durcheinander.' },
+    { id: 'fontaene', art: 'wz', ab: 13, p: 90, wahl: 'feld', n: 'Feuerfontäne', t: 'Schiesst durch die Spalte hoch und verbrennt unten auch die Nachbarn.' },
+    { id: 'zange', art: 'wz', ab: 19, p: 60, wahl: 'paar', n: 'Zange', t: 'Tauscht zwei Nachbarn, auch wenn nichts zusammenpasst.' },
+    { id: 'feder', art: 'wz', ab: 22, p: 70, n: 'Phönixfeder', t: 'Macht deinen letzten Zug ungeschehen.' },
+    { id: 'bengal', art: 'wz', ab: 26, p: 120, wahl: 'stein', n: 'Bengalfeuer', t: 'Verbrennt alle Steine in der Farbe, die du antippst.' },
+    { id: 'zuendschnur', art: 'wz', ab: 30, p: 90, wahl: 'pfad', n: 'Zündschnur', t: 'Zieh eine Schnur über bis zu sechs Felder. Sie brennt der Reihe nach ab.' },
+    { id: 'farbpulver', art: 'wz', ab: 34, p: 80, wahl: 'stein', n: 'Farbpulver', t: 'Färbt die acht Nachbarn wie den Stein, den du antippst.' },
+    { id: 'sanduhr', art: 'wz', ab: 42, p: 120, n: 'Sanduhr', t: 'Schenkt dir fünf Züge.' },
+    { id: 'tauwetter', art: 'wz', ab: 46, p: 110, n: 'Tauwetter', t: 'Trifft alles, was über den Steinen liegt: Eis, Ketten, Netze, Schaum, Rauch, Katzen.' },
+    { id: 'brennglas', art: 'wz', ab: 50, p: 70, wahl: 'feld', n: 'Brennglas', t: 'Bringt 3 × 3 Felder fünf Züge lang zum Glühen.' },
+    { id: 'kreuzfeuer', art: 'wz', ab: 58, p: 100, wahl: 'feld', n: 'Kreuzfeuer', t: 'Brennt beide Diagonalen durch das Feld.' },
+    { id: 'presslufthammer', art: 'wz', ab: 66, p: 130, n: 'Presslufthammer', t: 'Trifft jedes Hindernis, das ein Feld versperrt.' },
+    { id: 'lava', art: 'wz', ab: 74, p: 110, n: 'Lavastrom', t: 'Räumt die zwei untersten Felder jeder Spalte.' },
+    { id: 'funkenregen', art: 'wz', ab: 82, p: 130, n: 'Funkenregen', t: 'Sechs Funken suchen sich selbst die wichtigsten Ziele.' },
+    { id: 'schirm', art: 'wz', ab: 90, p: 90, n: 'Regenschirm', t: 'Vier Züge lang ruhen alle Hindernisse, die sich sonst bewegen oder wachsen.' },
+    { id: 'spiegelkugel', art: 'wz', ab: 100, p: 140, n: 'Spiegelkugel', t: 'Verdoppelt alles Feuerwerk auf dem Brett. Ist keines da, zaubert sie zwei Stück.' },
+
+    { id: 'extraholz', art: 'st', ab: 5, p: 60, n: 'Langes Holz', t: 'Du startest mit drei Zügen mehr.' },
+    { id: 'raketenstart', art: 'st', ab: 16, p: 70, n: 'Raketenstart', t: 'Drei Raketen liegen schon auf dem Brett.' },
+    { id: 'boellerstart', art: 'st', ab: 38, p: 80, n: 'Böllerstart', t: 'Zwei Böller liegen schon auf dem Brett.' },
+    { id: 'dauerglut', art: 'st', ab: 54, p: 80, n: 'Dauerglut', t: 'Glut hält in diesem Level sechs statt drei Züge.' },
+    { id: 'radstart', art: 'st', ab: 70, p: 100, n: 'Radstart', t: 'Ein Feuerrad liegt schon auf dem Brett.' },
+    { id: 'farbfilter', art: 'st', ab: 86, p: 110, n: 'Farbfilter', t: 'Zwölf Züge lang fällt eine Farbe weniger nach.' },
+  ];
+  M.PU = {};
+  M.POWERUPS.forEach((p) => { M.PU[p.id] = p; });
+  M.FWNAME = ['', 'rakete', 'rakete', 'frosch', 'boeller', 'rad', 'komet', 'nova'];
+})(typeof self !== 'undefined' ? self : this);
