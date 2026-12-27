@@ -11,10 +11,16 @@
   let zeit = 0, tempo = 1, letzt = 0, laeuft = false;
   let uhr = [], tweens = [];
   let maul = null, birne = 1, regen = null, schirm = 0, dunkel = 0, dunkelZiel = 0;
-  let wahl = -1, zug = null, sperre = false, puffer = null, werkzeug = null, pfad = [], tipp = null, tippZeit = 0, zeiger = -1, zeigen = false;
+  let wahl = -1, zug = null, sperre = false, puffer = null, funkbar = null, wahlId = 0, werkzeug = null, pfad = [], tipp = null, tippZeit = 0, zeiger = -1, zeigen = false;
   let holz = null, sammel = null, auftritt = 0;
   const H = {};                 // Rückrufe der App: zug, werkzeug, zielFlug, zielStand, zuege, nein
 
+  /* Worte erscheinen in der Zeile über dem Brett, nie auf den Steinen. Ein neues Wort löst das alte ab. */
+  let wortDa = null;
+  function wort(t, farbe, d) {
+    if (!S) return; const el = document.getElementById('hinweis'), r = el && el.getBoundingClientRect(), hoch = r && r.height ? r.height : f * 0.7, y = r && r.height ? r.top + r.height / 2 : y0 - f * 0.7; d = d || 1.15;
+    if (wortDa) wortDa.l = Math.min(wortDa.l, 0.04); wortDa = E.text(x0 + w * f / 2, y, t, farbe, Math.min(36, hoch * 0.74, BW * 1.25 / Math.max(6, t.length)), { d, vy: 0 }); if (H.wort) H.wort(d * 1000);
+  }
   const zuf = E.zuf, X = (i) => x0 + (i % w + 0.5) * f, Y = (i) => y0 + (((i / w) | 0) + 0.5) * f;
   const px = (s) => x0 + (s.x + 0.5 + s.ox) * f, py = (s) => y0 + (s.y + 0.5 + s.oy) * f;
 
@@ -28,7 +34,7 @@
   // ---------- Aufbau ----------
   function neuerStein(it, i) { return { id: it.id, k: it.k, c: it.c, sp: it.sp, t: it.t, hp: it.hp, x0: it.x, x: i % w, y: (i / w) | 0, ox: 0, oy: 0, vx: 0, vy: 0, sx: 1, sy: 1, r: 0, al: 1, weiss: 0, sq: 0, vsq: 0, ph: Math.random() * 9, i, bahn: null, weg: 0, z: 0, rad: 0 }; }
   function lade(zustand) {
-    S = zustand; w = S.w; h = S.h; st = S.L._st; steine.clear(); uhr = []; tweens = []; E.leeren(); wahl = -1; zug = null; puffer = null; werkzeug = null; tipp = null; sammel = null; tempo = 1; dunkel = dunkelZiel = 0;
+    S = zustand; w = S.w; h = S.h; st = S.L._st; steine.clear(); uhr = []; tweens = []; E.leeren(); wahl = -1; zug = null; puffer = null; funkbar = null; werkzeug = null; tipp = null; sammel = null; wortDa = null; tempo = 1; dunkel = dunkelZiel = 0;
     feld = S.z.map((z) => (z ? { bed: z.bed, hon: z.hon, gl: z.gl, glz: z.gl ? 1 : 0, cov: z.cov && { t: z.cov.t, hp: z.cov.hp }, cs: 1, wr: z.wr, wb: z.wb, zuck: 0 } : null));
     S.z.forEach((z, i) => { if (z && z.it) steine.set(z.it.id, neuerStein(z.it, i)); });
     maul = S.maul && { p: S.maul.p, taub: S.maul.taub, auf: 1 }; birne = S.birne; regen = S.regen && { c: S.regen.c, d: S.regen.d, x: S.regen.c }; schirm = S.schirm;
@@ -50,6 +56,7 @@
     for (const [id, s] of steine) if (!da.has(id) && !s.weg) steine.delete(id);
     if (S.maul) { maul = maul || {}; maul.p = S.maul.p; maul.taub = S.maul.taub; } else maul = null;
     birne = S.birne; schirm = S.schirm;
+    if (wahl >= 0) { const z = S.z[wahl]; if (!z || !z.it || z.it.id !== wahlId) wahl = feldVon(wahlId); }
   }
 
   // Nur für Tests: zeichnet auf, wo die Anzeige vom Regelkern abweicht (siehe tools/anzeige.html)
@@ -129,12 +136,12 @@
       if (e.mach >= 0) { sammel = sammel || new Map(); e.z.forEach((i) => sammel.set(i, e.mach)); }
       let mx = 0, my = 0; e.z.forEach((i) => { mx += X(i); my += Y(i); }); mx /= e.z.length; my /= e.z.length;
       E.licht(mx, my, f * (1.2 + e.z.length * 0.22), F[e.c].f, 0.4);
-      if (e.k >= 3) { const wort = ['Heiss!', 'Lodernd!', 'Feurig!', 'Inferno!', 'Matchle!'][Math.min(4, e.k - 3)]; if (EV.wort !== e.k) { EV.wort = e.k; E.text(BW / 2 > x0 + w * f || BW / 2 < x0 ? x0 + w * f / 2 : BW / 2, y0 + h * f * 0.32, wort, ['#ffe27a', '#ffc93c', '#ff9a3c', '#ff6a3c', '#ff5fa2'][Math.min(4, e.k - 3)], Math.min(58, f * (0.7 + e.k * 0.05)), { d: 1.1, ro: zuf(-0.1, 0.1) }); E.ruettel(2 + e.k); } }
+      if (e.k >= 3 && EV.wort !== e.k) { EV.wort = e.k; const q = Math.min(4, e.k - 3); wort(['Heiss!', 'Lodernd!', 'Feurig!', 'Inferno!', 'Matchle!'][q] + (e.k > 4 ? ` × ${e.k}` : ''), ['#ffe27a', '#ffc93c', '#ff9a3c', '#ff6a3c', '#ff5fa2'][q]); E.ruettel(Math.min(10, 2 + e.k)); }
     },
     weg(e) {
       const s = steine.get(e.id); if (!s) return;
       if (sammel && sammel.has(e.i) && e.art === 'm') { const j = sammel.get(e.i); s.weiss = 0.7; s.z = 2; tw(s, { x: j % w, y: (j / w) | 0, sx: 0.55, sy: 0.55 }, 190, aus.rein); entferne(s, 195); E.funken(px(s), py(s), F[s.c].f, 3, f * 3); } else verbrenne(s, e.art);
-      if (e.art === 'x') M.Ton.spiel('funke'); if (e.t === 'zuender') E.text(X(e.i), Y(e.i), 'Entschärft', '#8fe0a0', f * 0.3); if (e.t === 'schluessel') E.blitz(X(e.i), Y(e.i), f, '#ffd23f', 0.5);
+      if (e.art === 'x') M.Ton.spiel('funke'); if (e.t === 'zuender') wort('Entschärft', '#8fe0a0'); if (e.t === 'schluessel') E.blitz(X(e.i), Y(e.i), f, '#ffd23f', 0.5);
     },
     mach(e) {
       const alt = e.alt && steine.get(e.alt); if (alt) steine.delete(e.alt);
@@ -147,10 +154,11 @@
       if (e.von === -2 && holz) { const p = holzSpitze(); E.flug({ x1: p.x, y1: p.y, x2: X(e.i), y2: Y(e.i), by: -40, d: 260, g: f * 0.22, spur: '#ffb52e', fertig: los }); } else if (e.von >= 0) E.flug({ x1: X(e.von), y1: Y(e.von), x2: X(e.i), y2: Y(e.i), by: -f, d: 220, g: f * 0.2, spur: '#cfe0ff', fertig: los }); else los();
     },
     ziel(e) { if (H.zielFlug) H.zielFlug(e, X(e.i), Y(e.i), zielBild(e.t, e.c)); },
-    punkte(e) { E.text(X(e.i), Y(e.i) - f * 0.2, '+' + e.p, '#fff3c0', f * 0.32); },
+    punkte(e) { if (H.punktFlug) H.punktFlug(X(e.i), Y(e.i), e.p); },
+    extrazug(e) { if (H.zuege) H.zuege(e.mv); wort('+1 Zug', '#8fe0a0', 1.3); M.Ton.spiel('zielvoll'); if (holz) { const p = holzSpitze(); E.funken(p.x, p.y, '#8fe0a0', 22, 280); E.licht(p.x, p.y, 70, '#ffd76a', 0.5); } },
     glut(e) { M.Ton.spiel('glimm'); e.z.forEach((i) => { const v = feld[i]; v.gl = e.n; tw(v, { glz: 1 }, 320); E.funken(X(i), Y(i), '#ff9a3c', 3, f * 1.6, { g: -90 }); }); },
     glutbrand(e) {
-      M.Ton.spiel('glut'); E.ruettel(3 + e.z.length * 0.5); if (e.z.length >= 5) E.text(X(e.z[0][0]), Y(e.z[0][0]) - f * 0.6, 'Glutbrand!', '#ffb04a', f * 0.42, { d: 1.1 });
+      M.Ton.spiel('glut'); E.ruettel(3 + e.z.length * 0.5); if (e.z.length >= 5) wort('Glutbrand!', '#ffb04a');
       for (const [i] of e.z) feld[i].gl = 0;
       for (const [i, d] of e.z) nach(d * 55, () => { const v = feld[i]; if (!v.gl) tw(v, { glz: 0 }, 260); E.flammen(X(i), Y(i) + f * 0.2, f * 0.62, 7, { v: 1.7 }); E.licht(X(i), Y(i), f * 1.15, '#ff7a1f', 0.45); E.funken(X(i), Y(i), '#ffc93c', 5, f * 4, { hoch: f * 3 }); });
     },
@@ -172,7 +180,7 @@
     klirr(e) { const s = amStein(e.i); if (s) { s.rad = 0.7; s.vsq = 5; } E.funken(X(e.i), Y(e.i), '#dfe8ff', 4, f * 3); M.Ton.spiel('klirr'); },
     heil(e) { const s = steine.get(e.id); if (s) { s.hp = 1; s.weiss = 0.7; } E.blitz(X(e.i), Y(e.i), f * 0.8, '#ffc1dc', 0.4); },
     katze(e) {
-      feld[e.i].cov = null; M.Ton.spiel('miau'); E.text(X(e.i), Y(e.i) - f * 0.3, e.j < 0 ? 'Miau!' : 'Mrrr!', '#e5d8ff', f * 0.34);
+      feld[e.i].cov = null; M.Ton.spiel('miau'); wort(e.j < 0 ? 'Miau!' : 'Mrrr!', '#e5d8ff', 0.9);
       const von = { x1: X(e.i), y1: Y(e.i), bild: B.bild('katze', Math.round(f * dpr), e.hp), bg: Math.round(f * dpr) * 1.5, g: f * 1.5, hop: 0.35 };
       if (e.j < 0) E.flug(Object.assign(von, { x2: X(e.i) + (e.i % w < w / 2 ? -1 : 1) * BW * 0.6, y2: Y(e.i) - f, by: -f * 4, d: 700, dreh: 0.4 }));
       else { const v = feld[e.j], q = v.cov = { t: 'katze', hp: e.hp }; v.cs = 0; E.flug(Object.assign(von, { x2: X(e.j), y2: Y(e.j), by: -f * 2.2, d: 360, fertig: () => { if (v.cov !== q) return; v.cs = 1.25; tw(v, { cs: 1 }, 260, aus.ueber); } })); }
@@ -201,12 +209,12 @@
       }
     },
     abgabe(e) { const s = steine.get(e.id); if (s) { s.z = 3; tw(s, { y: s.y + 1.5, sx: 0.8, sy: 0.8, al: 0 }, 420, aus.rein); entferne(s, 430); } M.Ton.spiel('zielvoll'); E.konfetti(X(e.i), Y(e.i) + f * 0.5, 16, null, f * 8); },
-    maulwurf(e) { M.Ton.spiel('holz'); if (maul) { maul.taub = 1; tw(maul, { auf: 0 }, 160, aus.rein, 220); } const s = amStein(e.i); if (s) { s.weiss = 1; s.vsq = 16; } for (let q = 0; q < 4; q++) E.blitz(X(e.i) + zuf(-0.4, 0.4) * f, Y(e.i) - zuf(0.1, 0.5) * f, f * 0.4, '#ffe27a', 0.5); E.text(X(e.i), Y(e.i) - f * 0.4, 'Erwischt!', '#ffe27a', f * 0.34); },
+    maulwurf(e) { M.Ton.spiel('holz'); if (maul) { maul.taub = 1; tw(maul, { auf: 0 }, 160, aus.rein, 220); } const s = amStein(e.i); if (s) { s.weiss = 1; s.vsq = 16; } for (let q = 0; q < 4; q++) E.blitz(X(e.i) + zuf(-0.4, 0.4) * f, Y(e.i) - zuf(0.1, 0.5) * f, f * 0.4, '#ffe27a', 0.5); wort('Erwischt!', '#ffe27a', 0.9); },
     maulauf(e) { if (!maul) return; const los = () => { maul.p = e.p; maul.taub = 0; maul.auf = 0; tw(maul, { auf: 1 }, 260, aus.ueber); E.scherben(X(e.i), Y(e.i) + f * 0.2, SPLITTER.maulwurf, 4, f * 3, f * 0.08, { rund: 1 }); }; tw(maul, { auf: 0 }, 130, aus.rein, 0, los); },
     birne(e) { birne = e.n; for (const s of steine.values()) if (s.t === 'birne' && s.x0 === e.n) { s.weiss = 1; s.vsq = 12; E.licht(px(s), py(s), f * 1.3, '#ffd23f', 0.6); } },
     schirm(e) { schirm = e.n; if (H.schirm) H.schirm(e.n); },
     band(e) { M.Ton.spiel('schub'); e.ids.forEach((id, q) => { const s = steine.get(id); if (!s) return; const ziel = e.z[(q + 1) % e.z.length], zx = ziel % w, zy = (ziel / w) | 0; s.i = ziel; if (Math.abs(s.x - zx) + Math.abs(s.y - zy) > 1.5) { tw(s, { sx: 0, sy: 0 }, 110, aus.rein, 0, () => { s.x = zx; s.y = zy; tw(s, { sx: 1, sy: 1 }, 140, aus.ueber); }); } else tw(s, { x: zx, y: zy }, 240, aus.sanft); }); EV.bandlauf = 240; },
-    knall(e) { const s = steine.get(e.id); if (s) s.hp = e.hp; M.Ton.spiel('knall'); E.licht(X(e.i), Y(e.i), f * 2, '#ff5a2a', 0.5); E.flammen(X(e.i), Y(e.i), f, 14); E.ruettel(16); E.text(X(e.i), Y(e.i) - f * 0.4, '−3 Züge', '#ff8d7e', f * 0.42, { d: 1.4 }); if (H.zuege) H.zuege(e.mv); },
+    knall(e) { const s = steine.get(e.id); if (s) s.hp = e.hp; M.Ton.spiel('knall'); E.licht(X(e.i), Y(e.i), f * 2, '#ff5a2a', 0.5); E.flammen(X(e.i), Y(e.i), f, 14); E.ruettel(16); wort('−3 Züge', '#ff8d7e', 1.5); if (H.zuege) H.zuege(e.mv); },
     tick(e) { const s = steine.get(e.id); if (s) { s.hp = e.hp; s.vsq = e.hp < 4 ? 9 : 3; if (e.hp === 3) M.Ton.spiel('warn'); } },
     wuchs(e) { M.Ton.spiel('wuchs'); const a = steine.get(e.alt); if (a) { tw(a, { sx: 0.2, sy: 0.2 }, 180); entferne(a, 190); } const s = neuerStein({ id: e.id, k: 2, c: -1, sp: 0, t: 'wachs', hp: 1, x: 1 }, e.j); s.x = e.i % w; s.y = (e.i / w) | 0; s.sx = s.sy = 0.4; steine.set(e.id, s); tw(s, { x: e.j % w, y: (e.j / w) | 0, sx: 1, sy: 1 }, 340, aus.ueber); if (H.zielStand) H.zielStand('wachs'); },
     web(e) { const v = feld[e.j], q = v.cov = { t: e.t, hp: 1 }; v.cs = 0; const f2 = { netz: '#f1ecff', schaum: '#e6f6ff', eis: '#a9d8f5' }[e.t], s = amStein(e.i); if (s) s.vsq = 10; M.Ton.spiel(e.t === 'netz' ? 'sprung' : 'zisch'); const g = s && s.t === 'speier' ? f / 2 : 0; E.flug({ x1: X(e.i) + g, y1: Y(e.i) + g, x2: X(e.j), y2: Y(e.j), by: -f, d: 260, g: f * 0.3, spur: f2, spurr: f * 0.26, fertig: () => { if (v.cov !== q) return; v.cs = 0.2; tw(v, { cs: 1 }, 260, aus.ueber); } }); },
@@ -215,8 +223,8 @@
     spuk(e) { const a = steine.get(e.id), b = steine.get(e.id2); if (a) { a.i = e.j; tw(a, { x: e.j % w, y: (e.j / w) | 0 }, 300, aus.sanft); } if (b) { b.i = e.i; tw(b, { x: e.i % w, y: (e.i / w) | 0 }, 300, aus.sanft); } },
     regen(e) { if (regen) { regen.d = e.d; regen.c = e.c; tw(regen, { x: e.c }, 520, aus.sanft); } },
     zuege(e) { if (H.zuege) H.zuege(e.mv); if (holz) { const p = holzSpitze(); E.funken(p.x, p.y, '#ffd76a', 24, 300); E.licht(p.x, p.y, 70, '#ffd76a', 0.5); } M.Ton.spiel('kauf'); },
-    restzug(e) { if (H.zuege) H.zuege(e.mv); },
-    filter(e) { E.text(x0 + w * f / 2, y0 + h * f / 2, 'Weniger ' + F[e.c].z, F[e.c].h, f * 0.42, { d: 1.6 }); },
+    restzug(e) { if (H.zuege) H.zuege(e.mv); if (H.punkte) H.punkte(e.s); },
+    filter(e) { wort('Weniger ' + F[e.c].z, F[e.c].h, 1.7); },
     werkzeug(e) { WZ(e); },
     funke(e) { const p = { x: x0 + w * f / 2, y: y0 - f }; E.flug({ x1: p.x, y1: p.y, x2: X(e.j), y2: Y(e.j), bx: zuf(-2, 2) * f, by: -f, d: 255, g: f * 0.24, spur: '#ffd23f', spurr: f * 0.24, funkt: 1, fertig: () => { E.licht(X(e.j), Y(e.j), f, '#ffd23f', 0.3); E.funken(X(e.j), Y(e.j), '#ffe27a', 10, f * 5); } }); M.Ton.spiel('funke'); },
     ende() {},
@@ -244,16 +252,29 @@
 
   // ---------- Phasen abspielen ----------
   const RUHE = { wuchs: 350, web: 420, tropf: 180, maulauf: 280, farbe: 300, knall: 500, tick: 60, heil: 120, wirbel: 310, spuk: 310, regen: 260, band: 250, zisch: 120 };
-  async function spiele(ph) {
-    sperre = true; tipp = null; EV.wort = 0;
+  async function spiele(ph) { const bin = S; sperre = true; tipp = null; EV.wort = 0; await abspielen(ph); if (S !== bin) return; abgleich(); sperre = false; }
+  /* Spielt einen Ablauf aus dem Regelkern Runde für Runde. Zwischen zwei Runden darf der Spieler reinfunken:
+     Was er während der Kettenreaktion gewischt hat, zündet beim nächsten Halt mit. */
+  async function spieleAblauf(a) {
+    const bin = S; sperre = true; funkbar = a; puffer = null; tipp = null; EV.wort = 0;
+    for (let ph; (ph = a.weiter());) {
+      await abspielen(ph); if (S !== bin) return; abgleich();
+      const m = puffer && pufferZug(); if (puffer && !m) puffer = null; if (m && a.darf(m)) { puffer = null; a.funke(m); }
+    }
+    funkbar = null; sperre = false;
+  }
+  async function abspielen(ph) {
+    const bin = S;
     for (const p of ph) {
+      if (S !== bin) return; if (p.s != null && H.punkte) H.punkte(p.s);
       if (p.p === 'tausch') { await tausche(p); }
       else if (p.p === 'tipp') { const s = steine.get(p.id); if (s) { s.weiss = 1; tw(s, { sx: 1.3, sy: 1.3 }, 90); } await pause(90); }
       else if (p.p === 'fall') await falle(p);
+      else if (p.p === 'funkt') { if (H.zuege) H.zuege(p.mv); wort(p.n > 1 ? `Reingefunkt × ${p.n}` : 'Reingefunkt!', '#9fe3ff', 1.1); M.Ton.spiel('funkt', p.n); const x = X(p.i), y = Y(p.i); E.blitz(x, y, f * 1.5, '#9fe3ff', 0.4); E.ring(x, y, f * 1.3, '#9fe3ff', { b: 7, d: 0.35 }); E.funken(x, y, '#d8f6ff', 16, f * 7); if (H.funkt) H.funkt(p.n); }
       else if (p.p === 'mischen') {
         M.Ton.spiel('schub'); const mx = (w - 1) / 2, my = (h - 1) / 2;
         for (const [id, i] of p.ev[0].z) { const s = steine.get(id); if (!s) continue; s.i = i; const a = zuf(0, TAU); tw(s, { x: mx + Math.cos(a) * 1.4, y: my + Math.sin(a) * 1.4, r: 3 }, 300, aus.rein, zuf(0, 80)); tw(s, { x: i % w, y: (i / w) | 0, r: 0 }, 380, aus.ueber, 400 + zuf(0, 90)); }
-        E.text(x0 + w * f / 2, y0 + h * f / 2, 'Neu gemischt', '#fff3c0', f * 0.5, { d: 1.2 }); await pause(900); for (const e of p.ev.slice(1)) if (EV[e.e]) EV[e.e](e); await pause(p.ev.length > 1 ? 300 : 0);
+        wort('Neu gemischt', '#fff3c0', 1.3); await pause(900); for (const e of p.ev.slice(1)) if (EV[e.e]) EV[e.e](e); await pause(p.ev.length > 1 ? 300 : 0);
       } else {
         if (p.p === 'runde' && !p.ev.length) continue;
         for (const e of p.ev) { const los = EV[e.e]; if (los) nach(e.at, () => los(e)); }
@@ -261,7 +282,6 @@
         await pause(p.p === 'runde' ? p.ev.reduce((m, e) => Math.max(m, e.at + (RUHE[e.e] || 0)), p.d) : p.d + 25); sammel = null;
       }
     }
-    abgleich(); sperre = false;
   }
   async function tausche(p) {
     const a = steine.get(p.ia), b = steine.get(p.ib); M.Ton.spiel('tausch');
@@ -336,7 +356,7 @@
     if (fall.length) { c.save(); c.translate(x0, y0); c.clip(klipp); c.translate(-x0, -y0); fall.forEach(maleStein); c.restore(); }
     for (const s of li) { if (s.bahn || s.y < 0) continue; if (s.z || (zug && zug.s === s) || s.t === 'geist') oben.push(s); else maleStein(s); }
     // Honig, Deckel
-    for (let i = 0; i < feld.length; i++) { const v = feld[i]; if (!v) continue; const x = X(i) + (v.zuck ? Math.sin(zeit * 0.08) * v.zuck * f * 0.07 : 0), y = Y(i); if (v.hon) setz(bl('honig'), x, y + (v.cs < 1 && !v.cov ? (v.cs - 1) * f * 0.6 : 0), 1, v.cov ? 1 : v.cs); if (v.cov && v.cov.t !== 'rauch') { const a = v.cov.t === 'katze' ? 1 + Math.sin(zeit * 0.0028) * 0.025 : 1; setz(bl(v.cov.t, v.cov.t === 'netz' || v.cov.t === 'schaum' ? null : v.cov.hp), x, y, v.cs, v.cs * a, 0); if (v.cov.t === 'katze' && Math.random() < 0.006) E.text(x + f * 0.3, y - f * 0.3, 'z', '#e5d8ff', f * 0.26, { d: 1.6, vy: -22 }); } }
+    for (let i = 0; i < feld.length; i++) { const v = feld[i]; if (!v) continue; const x = X(i) + (v.zuck ? Math.sin(zeit * 0.08) * v.zuck * f * 0.07 : 0), y = Y(i); if (v.hon) setz(bl('honig'), x, y + (v.cs < 1 && !v.cov ? (v.cs - 1) * f * 0.6 : 0), 1, v.cov ? 1 : v.cs); if (v.cov && v.cov.t !== 'rauch') { const a = v.cov.t === 'katze' ? 1 + Math.sin(zeit * 0.0028) * 0.025 : 1; setz(bl(v.cov.t, v.cov.t === 'netz' || v.cov.t === 'schaum' ? null : v.cov.hp), x, y, v.cs, v.cs * a, 0); } }
     for (let i = 0; i < feld.length; i++) { const v = feld[i]; if (!v) continue; if (v.wb) setz(bl('mauerU'), X(i), Y(i) + f / 2, 1, 1, 0); if (v.wr) setz(bl('mauerR'), X(i) + f / 2, Y(i), 1, 1, 0); }
     oben.sort((a, b) => a.z - b.z).forEach(maleStein);
     // Rauch schwebt über allem
@@ -352,32 +372,64 @@
   }
 
   // ---------- Das brennende Holz: Zuganzeige und Maskottchen in einem ----------
-  const holzSpitze = () => ({ x: holz.x + holz.l * holz.a, y: holz.y });
-  function setzeHolz(o) { if (!holz) holz = { a: 1, ziel: 1, fr: 0, st: [1, 1, 1], blick: 0 }; Object.assign(holz, o); }
+  // Links sitzt das Gesicht, rechts davon steht jeder Zug für ein Stück Holz zwischen zwei Kerben.
+  const holzX = (a) => holz.x + holz.kopf + (holz.l - holz.kopf) * a;
+  const holzSpitze = () => ({ x: holzX(holz.a), y: holz.y });
+  function setzeHolz(o) { if (!holz) holz = { a: 1, ziel: 1, fr: 0, metall: 0, x: 0, y: 0, l: 0, kopf: 0, puff: 0 }; if (o.ziel != null && o.ziel < holz.ziel - 0.001) holz.puff = 1; Object.assign(holz, o); }
   function maleHolz(dt) {
     const el = document.getElementById('holz'); if (!el || !holz) return; const r = el.getBoundingClientRect(); if (!r.width) return;
-    const hh = Math.min(r.height, 54), L = r.width - hh * 0.9; holz.x = r.left + hh * 0.25; holz.y = r.top + r.height * 0.66; holz.l = L; holz.a += (holz.ziel - holz.a) * Math.min(1, dt * 5);
-    const y = holz.y, b = hh * 0.44, xs = holz.x, xe = xs + L, xf = xs + L * Math.max(0.12, holz.a), angst = holz.zg <= 5 && holz.lebt, z = angst ? Math.sin(zeit * 0.045) * 1.3 : 0;
-    c.save(); c.translate(0, z); c.lineCap = 'round'; c.lineJoin = 'round';
-    // abgebrannter Teil krümmt sich
-    c.strokeStyle = B.TUSCHE; c.lineWidth = b * 0.72; c.beginPath(); c.moveTo(xf, y); const n = 8, kr = (1 - holz.a); for (let q = 1; q <= n; q++) { const t = q / n; c.lineTo(xf + (xe - xf) * t, y - Math.sin(t * 1.5) * hh * 0.3 * Math.min(1, kr * 2.4)); } c.stroke(); c.strokeStyle = '#4a3d5e'; c.lineWidth = b * 0.26; c.stroke();
-    // Holz
-    c.strokeStyle = B.TUSCHE; c.lineWidth = b + 6; c.beginPath(); c.moveTo(xs, y); c.lineTo(xf, y); c.stroke(); c.strokeStyle = '#efcf95'; c.lineWidth = b; c.stroke(); c.strokeStyle = '#fff0cc'; c.lineWidth = b * 0.2; c.beginPath(); c.moveTo(xs, y - b * 0.26); c.lineTo(xf, y - b * 0.26); c.stroke(); c.strokeStyle = '#d0a45f'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(xs + L * 0.22, y + b * 0.18); c.lineTo(Math.max(xs + L * 0.22, xf - L * 0.12), y + b * 0.18); c.stroke();
-    if (holz.a > 0.97) { c.fillStyle = '#e23b3f'; c.strokeStyle = B.TUSCHE; c.lineWidth = 5; c.beginPath(); c.ellipse(xe, y, b * 0.95, b * 0.72, 0, 0, TAU); c.stroke(); c.fill(); }
-    // Sternmarken
-    (holz.marken || []).forEach((m, k) => { const sx = xs + L * m, an = holz.a > m; const s = B.bild('stern', Math.round(hh * 0.5 * dpr), an ? 1 : 0); if (an !== holz.st[k]) { holz.st[k] = an; if (!an) { E.scherben(sx, y - b * 1.05, ['#ffc93c', '#fff0b0'], 7, 190, 4); } } const g = s.width / dpr; c.drawImage(s, sx - g / 2, y - b * 1.05 - g / 2, g, g); });
-    // Gesicht
-    const gx = xs + b * 0.75, bl2 = b * 0.42, zu = (zeit % 3900) < 130; holz.fr = Math.max(0, holz.fr - dt);
-    for (const s of [-1, 1]) { const ex = gx + s * b * 0.5; c.strokeStyle = B.TUSCHE; c.lineWidth = 2.6; if (holz.fr > 0) { c.beginPath(); c.arc(ex, y, bl2 * 0.72, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); } else if (zu || !holz.lebt) { c.beginPath(); c.moveTo(ex - bl2 * 0.6, y - 1); c.lineTo(ex + bl2 * 0.6, y - 1); c.stroke(); } else { c.fillStyle = '#fff'; c.beginPath(); c.arc(ex, y - b * 0.1, bl2, 0, TAU); c.stroke(); c.fill(); c.fillStyle = B.TUSCHE; c.beginPath(); c.arc(ex + bl2 * 0.36, y - b * 0.1, bl2 * (angst ? 0.3 : 0.52), 0, TAU); c.fill(); } }
-    c.strokeStyle = B.TUSCHE; c.lineWidth = 2.6; c.beginPath(); if (angst && holz.fr <= 0) c.ellipse(gx, y + b * 0.42, b * 0.14, b * 0.12, 0, 0, TAU); else c.arc(gx, y + b * 0.16, b * (holz.fr > 0 ? 0.3 : 0.2), 0.2, Math.PI - 0.2); c.stroke(); if (angst && holz.fr <= 0) { c.fillStyle = '#6cc6ff'; c.beginPath(); c.arc(gx + b * 1.25, y - b * 0.4 + (zeit * 0.012 % b), 3, 0, TAU); c.fill(); }
+    const hh = Math.min(r.height, 60), b = hh * 0.4, L = r.width - hh * 0.75, y = r.top + r.height * 0.68;
+    holz.x = r.left + hh * 0.24; holz.y = y; holz.l = L; holz.kopf = b * 2.15; holz.a += (holz.ziel - holz.a) * Math.min(1, dt * 5); holz.puff = Math.max(0, holz.puff - dt * 1.7); holz.fr = Math.max(0, holz.fr - dt);
+    const xs = holz.x, xe = xs + L, xf = holzX(holz.a), voll = Math.max(1, holz.voll || 20), angst = holz.zg <= 5 && holz.lebt, rot = E.ruhig ? 0 : 1, zit = angst ? Math.sin(zeit * 0.045) * 1.3 * rot : 0, o = y - b / 2, u = y + b / 2;
+    c.save(); c.translate(0, zit); c.lineCap = 'round'; c.lineJoin = 'round';
+    // abgebrannter Rest: dünner, gekrümmt, mit hellem Rand, damit er auch vor dunklem Grund zu sehen ist
+    const weg = 1 - holz.a;
+    if (weg > 0.004) {
+      const kr = hh * 0.34 * Math.min(1, weg * 2.2), pt = []; for (let q = 0; q <= 10; q++) { const t = q / 10; pt.push([xf + (xe - xf) * t, y - Math.sin(t * 1.55) * kr, b * (0.36 - 0.17 * t)]); }
+      const p = new Path2D(); pt.forEach(([x, yy, d], q) => (q ? p.lineTo(x, yy - d) : p.moveTo(x, yy - d))); const e = pt[10]; p.arc(e[0], e[1], b * 0.3, -Math.PI * 0.6, Math.PI * 0.6); for (let q = 10; q >= 0; q--) p.lineTo(pt[q][0], pt[q][1] + pt[q][2]); p.closePath();
+      c.strokeStyle = 'rgba(255,236,206,.2)'; c.lineWidth = 9; c.stroke(p); c.strokeStyle = B.TUSCHE; c.lineWidth = 5.5; c.stroke(p); c.fillStyle = holz.metall ? M.METALL[holz.metall].k : '#453a59'; c.fill(p);
+      c.strokeStyle = holz.metall ? M.METALL[holz.metall].kh : '#8f80ab'; c.lineWidth = Math.max(1.6, b * 0.09); c.beginPath(); pt.forEach(([x, yy, d], q) => { if (q && q < 10) (q === 1 ? c.moveTo(x, yy - d * 0.55) : c.lineTo(x, yy - d * 0.55)); }); c.stroke();
+      // Risse, in denen es noch glimmt
+      const glimmt = holz.metall ? 0 : Math.min(xe - xf, b * 5); c.lineWidth = Math.max(1.4, b * 0.08); for (let q = 0; q < 5; q++) { const d = (q + 0.6) / 5, x = xf + glimmt * d; if (x > xe - 4) break; const t = (x - xf) / Math.max(1, xe - xf), yy = y - Math.sin(t * 1.55) * kr; c.globalAlpha = (1 - d) * (0.55 + 0.45 * Math.sin(zeit * 0.006 + q * 2.1)) * (holz.lebt ? 1 : 0.25); c.strokeStyle = q % 2 ? '#ff7a2a' : '#ffb347'; c.beginPath(); c.moveTo(x - b * 0.1, yy - b * 0.22); c.lineTo(x + b * 0.08, yy - b * 0.02); c.lineTo(x - b * 0.04, yy + b * 0.2); c.stroke(); } c.globalAlpha = 1;
+    }
+    // Holz: Kante, Fläche, Schatten
+    const holzform = new Path2D(); holzform.roundRect(xs, o, Math.max(b, xf - xs), b, [b * 0.34, b * 0.12, b * 0.12, b * 0.34]);
+    c.strokeStyle = 'rgba(255,236,206,.2)'; c.lineWidth = 10; c.stroke(holzform); c.strokeStyle = B.TUSCHE; c.lineWidth = 6; c.stroke(holzform);
+    const me = holz.metall ? M.METALL[holz.metall] : null, g = c.createLinearGradient(0, o, 0, u); if (me) { g.addColorStop(0, me.h); g.addColorStop(0.27, me.h); g.addColorStop(0.29, me.g); g.addColorStop(0.74, me.g); g.addColorStop(0.76, me.d); g.addColorStop(1, me.d); } else { g.addColorStop(0, '#ffeec4'); g.addColorStop(0.26, '#ffe2a8'); g.addColorStop(0.28, '#f2c987'); g.addColorStop(0.74, '#e7b56c'); g.addColorStop(0.76, '#c98d48'); g.addColorStop(1, '#bb7d3b'); } c.fillStyle = g; c.fill(holzform);
+    c.save(); c.clip(holzform);
+    c.strokeStyle = 'rgba(150,92,40,.34)'; c.lineWidth = 1.4; c.beginPath(); for (let q = 0; q < 3; q++) { const yy = y + b * (-0.08 + q * 0.13); for (let x = xs + holz.kopf + q * 31; x < xf; x += 92) { c.moveTo(x, yy); c.quadraticCurveTo(x + 24, yy + (q % 2 ? 2 : -2), x + 46, yy); } } c.stroke();
+    for (let k = 1; k < voll; k++) { const x = holzX(k / voll); if (x > xf - 3) break; const f5 = k % 5 === 0; c.strokeStyle = f5 ? 'rgba(110,60,24,.85)' : 'rgba(110,60,24,.42)'; c.lineWidth = f5 ? 2.4 : 1.6; c.beginPath(); c.moveTo(x, u); c.lineTo(x, u - b * (f5 ? 0.6 : 0.34)); c.stroke(); }
+    // verkohlt zur Flamme hin
+    const vk = c.createLinearGradient(xf - b * 2.3, 0, xf, 0); vk.addColorStop(0, 'rgba(96,48,20,0)'); vk.addColorStop(0.55, 'rgba(88,42,20,.6)'); vk.addColorStop(1, 'rgba(26,14,30,.96)'); if (holz.a < 0.985 && !holz.metall) { c.fillStyle = vk; c.fillRect(xf - b * 2.3, o, b * 2.3, b); if (holz.lebt) { c.strokeStyle = Math.sin(zeit * 0.013) > 0 ? '#ff8a2a' : '#ffb347'; c.lineWidth = b * 0.16; c.beginPath(); for (let q = 0; q <= 6; q++) { const yy = o + b * q / 6, x = xf - b * 0.09 + Math.sin(q * 2.4 + zeit * 0.004) * b * 0.07; q ? c.lineTo(x, yy) : c.moveTo(x, yy); } c.stroke(); } }
     c.restore();
-    if (holz.lebt) { c.globalCompositeOperation = 'lighter'; const g = hh * (0.85 + Math.sin(zeit * 0.02) * 0.08); c.globalAlpha = 0.6; c.drawImage(E.schein('#ff8a2a'), xf - g, y - g - b * 0.4, g * 2, g * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; const fb = B.bild('flammeHud', Math.round(hh * dpr)); setz(fb, xf + 1, y - hh * 0.24, 1 + Math.sin(zeit * 0.021) * 0.07, 1 + Math.sin(zeit * 0.017 + 1) * 0.11, Math.sin(zeit * 0.008) * 0.1); if (Math.random() < 0.12) E.funken(xf, y - hh * 0.3, '#ffc93c', 1, 40, { hoch: 60, g: -30 }); }
+    // Zündkopf, solange noch kein Zug gemacht ist
+    if (holz.a > 0.985) { const p = new Path2D(); p.ellipse(xf + b * 0.12, y, b * 0.82, b * 0.72, 0, 0, TAU); c.strokeStyle = B.TUSCHE; c.lineWidth = 6; c.stroke(p); c.fillStyle = '#e23b3f'; c.fill(p); c.save(); c.clip(p); c.fillStyle = '#a3182c'; c.fillRect(xf - b, y + b * 0.28, b * 2.4, b); c.restore(); c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.ellipse(xf - b * 0.14, y - b * 0.34, b * 0.24, b * 0.11, -0.3, 0, TAU); c.fill(); }
+    // Gesicht: schaut zur Flamme und wird nervös, wenn sie näher kommt
+    const gx = xs + b * 1.02, ge = b * 0.31, zu = (zeit % 3900) < 130, froh = holz.fr > 0, blick = Math.min(1, 0.45 + (1 - holz.a) * 0.6);
+    c.fillStyle = 'rgba(240,96,84,.5)'; for (const q of [-1, 1]) { c.beginPath(); c.ellipse(gx + q * b * 0.78, y + b * 0.17, b * 0.15, b * 0.1, 0, 0, TAU); c.fill(); }
+    for (const q of [-1, 1]) {
+      const ex = gx + q * b * 0.4, ey = y - b * 0.13; c.strokeStyle = B.TUSCHE; c.lineWidth = 2.4;
+      if (froh) { c.beginPath(); c.arc(ex, ey + ge * 0.3, ge * 0.8, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); } else if (zu || !holz.lebt) { c.beginPath(); c.moveTo(ex - ge * 0.7, ey); c.lineTo(ex + ge * 0.7, ey); c.stroke(); }
+      else { c.fillStyle = '#fff'; c.beginPath(); c.arc(ex, ey, ge * (angst ? 1.12 : 1), 0, TAU); c.stroke(); c.fill(); c.fillStyle = B.TUSCHE; c.beginPath(); c.arc(ex + ge * 0.42 * blick, ey, ge * (angst ? 0.34 : 0.56), 0, TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(ex + ge * 0.42 * blick - ge * 0.16, ey - ge * 0.2, ge * 0.17, 0, TAU); c.fill(); }
+    }
+    c.strokeStyle = B.TUSCHE; c.lineWidth = 2.4; c.beginPath(); if (angst && !froh) { c.fillStyle = '#7a1f2c'; c.ellipse(gx, y + b * 0.3, b * 0.12, b * 0.1, 0, 0, TAU); c.fill(); } else c.arc(gx, y + b * 0.12, b * (froh ? 0.24 : 0.17), 0.25, Math.PI - 0.25); c.stroke();
+    if (angst && !froh) { c.fillStyle = '#6cc6ff'; c.strokeStyle = B.TUSCHE; c.lineWidth = 1.6; const t = (zeit * 0.0011) % 1; c.globalAlpha = 1 - t; c.beginPath(); c.ellipse(gx - b * 0.98, y - b * 0.42 + t * b * 0.7, b * 0.09, b * 0.13, 0, 0, TAU); c.fill(); c.stroke(); c.globalAlpha = 1; }
+    c.restore();
+    if (holz.lebt) {
+      const auf = 1 + holz.puff * 0.55, fy = y - hh * 0.3 * auf, w1 = Math.sin(zeit * 0.021) * 0.07 * rot, w2 = Math.sin(zeit * 0.017 + 1) * 0.1 * rot, neig = (Math.sin(zeit * 0.006) * 0.1 + Math.sin(zeit * 0.013) * 0.05) * rot - holz.puff * 0.22;
+      c.globalCompositeOperation = 'lighter'; const gl = hh * (0.95 + Math.sin(zeit * 0.02) * 0.07 * rot) * auf; c.globalAlpha = 0.62; c.drawImage(E.schein('#ff8a2a'), xf - gl, fy - gl, gl * 2, gl * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+      const n = Math.round(hh * 1.2 * dpr); setz(B.bild('flammeHud', n), xf + b * 0.05, fy, (1 + w1) * auf * 0.94, (1 + w2) * auf, neig); setz(B.bild('flammeKern', n), xf + b * 0.05, fy + hh * 0.05, (1 - w1 * 1.6) * auf, (1 - w2 * 1.3) * auf, neig * 1.5);
+      if (rot && Math.random() < 0.11 + holz.puff * 0.5) E.funken(xf, y - hh * 0.4, '#ffc93c', 1, 40 + holz.puff * 90, { hoch: 60, g: -30 });
+      if (rot && weg > 0.03 && Math.random() < 0.02) E.rauch(xf + b * 1.4, y - b * 0.5, b * 0.34, 1, { a: 0.3 });
+    }
   }
-  B.Z.flammeHud = (q) => B.flamme(q, 0, 0, 1.35);
+  B.Z.flammeHud = (q) => B.flamme(q, 0, 4, 1.42, '#ff6a1f', '#ffb02e');
+  B.Z.flammeKern = (q) => { q.save(); q.translate(0, 10); q.scale(1.05, 1.05); q.fillStyle = '#ffe98f'; q.fill(new Path2D('M1 -10 C4 -2 9 0 8 8 C7 14 4 17 0 17 C-5 17 -8 13 -8 8 C-8 3 -2 0 1 -10Z')); q.translate(0, 6); q.scale(0.52, 0.52); q.fillStyle = '#fffbe6'; q.fill(new Path2D('M1 -10 C4 -2 9 0 8 8 C7 14 4 17 0 17 C-5 17 -8 13 -8 8 C-8 3 -2 0 1 -10Z')); q.restore(); };
 
   function maleZeiger() {
     const rahmen = (i, k, a) => { c.strokeStyle = k; c.lineWidth = Math.max(3, f * 0.06); c.globalAlpha = a; const g = f * (0.47 + Math.sin(zeit * 0.007) * 0.015); c.beginPath(); c.roundRect(X(i) - g, Y(i) - g, g * 2, g * 2, f * 0.18); c.stroke(); c.globalAlpha = 1; };
-    if (wahl >= 0 && !sperre) rahmen(wahl, '#fff3c0', 1); if (zeigen && zeiger >= 0 && !sperre) rahmen(zeiger, '#6cc6ff', 0.95);
+    if (wahl >= 0 && !sperre) rahmen(wahl, '#fff3c0', 1);
+    if (sperre) for (const [id, k] of [[wahl >= 0 ? wahlId : 0, '#fff3c0'], [puffer && puffer.ia, '#9fe3ff'], [puffer && puffer.ib, '#9fe3ff']]) { const s = id && steine.get(id); if (!s || s.weg) continue; const g = f * (0.46 + Math.sin(zeit * 0.02) * 0.025); c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.5; c.drawImage(E.schein(k), px(s) - f * 0.8, py(s) - f * 0.8, f * 1.6, f * 1.6); c.restore(); c.strokeStyle = k; c.lineWidth = Math.max(3, f * 0.065); c.beginPath(); c.roundRect(px(s) - g, py(s) - g, g * 2, g * 2, f * 0.18); c.stroke(); } if (zeigen && zeiger >= 0 && !sperre) rahmen(zeiger, '#6cc6ff', 0.95);
     if (werkzeug && !sperre) { for (let i = 0; i < feld.length; i++) if (feld[i] && passt(i)) { c.globalAlpha = 0.1 + 0.06 * Math.sin(zeit * 0.006 + i * 0.4); c.fillStyle = '#ffd76a'; c.fillRect(X(i) - f / 2 + 2, Y(i) - f / 2 + 2, f - 4, f - 4); } c.globalAlpha = 1; }
     if (pfad.length) { c.lineCap = 'round'; c.lineJoin = 'round'; for (const [k, b] of [[B.TUSCHE, 0.26], ['#f3e3bd', 0.14]]) { c.strokeStyle = k; c.lineWidth = f * b; c.beginPath(); pfad.forEach((i, q) => (q ? c.lineTo(X(i), Y(i)) : c.moveTo(X(i), Y(i)))); if (pfad.length === 1) c.lineTo(X(pfad[0]) + 0.1, Y(pfad[0])); c.stroke(); } }
     if (tipp && !sperre) { const q = (zeit - tippZeit) % 1700, a = q < 700 ? Math.sin(q / 700 * Math.PI) : 0; const s1 = amStein(tipp.a), s2 = tipp.b != null ? amStein(tipp.b) : null; if (s1 && !zug) { const dx = tipp.b == null ? 0 : tipp.b % w - tipp.a % w, dy = tipp.b == null ? 0 : ((tipp.b / w) | 0) - ((tipp.a / w) | 0); s1.ox = dx * a * 0.24; s1.oy = dy * a * 0.24; s1.vx = s1.vy = 0; if (s2) { s2.ox = -dx * a * 0.24; s2.oy = -dy * a * 0.24; s2.vx = s2.vy = 0; } if (tipp.hand) { const b = bl('hand'), t = Math.min(1, q / 700); setz(b, X(tipp.a) + dx * f * t + f * 0.12, Y(tipp.a) + dy * f * t + f * 0.42, 1, 1, 0, q < 1100 ? 1 : 0.25); } else rahmen(tipp.a, '#ffffff', a * 0.8); } }
@@ -400,13 +452,34 @@
   function feldBei(x, y) { const q = Math.floor((x - x0) / f), r = Math.floor((y - y0) / f); return q >= 0 && r >= 0 && q < w && r < h && st.on[r * w + q] ? r * w + q : -1; }
   function passt(i) { const z = S.z[i]; if (!z) return false; const a = werkzeug.wahl; if (a === 'stein') return K.farbe(S, i) >= 0; if (a === 'paar') return K.greifbar(S, i); return true; }
   function nein(a, b) { M.Ton.spiel('nein'); const s = amStein(a), t = b >= 0 ? amStein(b) : null; if (s && b >= 0) { const dx = b % w - a % w, dy = ((b / w) | 0) - ((a / w) | 0); s.ox = s.oy = 0; s.vx = dx * 11; s.vy = dy * 11; if (t && t.k !== 2) { t.vx = -dx * 7; t.vy = -dy * 7; } } else if (s) s.rad = 1; }
+  // Der Tausch bringt nichts: Beide Steine wechseln sichtbar die Plätze und rutschen wieder zurück. Kostet keinen Zug.
+  async function hinUndZurueck(a, b) {
+    const s = amStein(a), t = amStein(b), bin = S; if (!s || !t) return nein(a, b);
+    sperre = true; M.Ton.spiel('tausch'); if (zug && zug.s) zug = null;
+    const weg = (q, i, vorn, ms, e) => { q.z = vorn ? 1 : 0; q.ox = q.oy = q.vx = q.vy = 0; tw(q, { x: i % w, y: (i / w) | 0 }, ms, e || aus.sanft); };
+    s.x += s.ox; s.y += s.oy; weg(s, b, 1, 170); weg(t, a, 0, 170); await pause(235); if (S !== bin) return;
+    M.Ton.spiel('nein'); s.rad = t.rad = 0.8; weg(s, a, 0, 200); weg(t, b, 1, 200); await pause(215); if (S !== bin) return;
+    s.z = t.z = 0; s.x = a % w; s.y = (a / w) | 0; t.x = b % w; t.y = (b / w) | 0; sperre = false;
+    const p = puffer && pufferZug(); puffer = null; if (p) versuche(p);
+  }
+  // Reinfunken: Während es brennt, zeigen die Steine auf dem Bild noch den alten Ort, der Regelkern kennt schon den neuen.
+  // Darum läuft hier alles über die Nummer des Steins.
+  const feldVon = (id) => S.z.findIndex((z) => z && z.it && z.it.id === id);
+  function steinBei(x, y) { let best = null, bd = 0.62; for (const s of steine.values()) { if (s.weg || s.t === 'teil') continue; const d = Math.hypot((x - px(s)) / f, (y - py(s)) / f); if (d < bd) { bd = d; best = s; } } return best; }
+  function pufferZug() { const a = feldVon(puffer.ia), b = puffer.ib ? feldVon(puffer.ib) : null; if (a < 0 || b === -1) return null; const m = b == null ? { a } : { a, b }; return K.erlaubt(S, m) ? m : null; }
+  function vormerken(m) {
+    const a = S.z[m.a] && S.z[m.a].it, b = m.b != null && S.z[m.b] ? S.z[m.b].it : null; wahl = -1; if (!a || (m.b != null && !b)) return;
+    if (!K.erlaubt(S, m)) { const s = steine.get(a.id); if (s) s.rad = 0.8; M.Ton.spiel('nein'); return; }
+    puffer = { ia: a.id, ib: b ? b.id : 0 }; M.Ton.spiel('lunte'); for (const t of [a, b]) { const s = t && steine.get(t.id); if (s) { s.vsq = 6; E.funken(px(s), py(s), '#9fe3ff', 8, f * 4); } }
+  }
   function versuche(m) {
-    if (sperre) { puffer = m; return; }
-    wahl = -1; if (!H.zug) return; if (!K.erlaubt(S, m)) { if (zug && zug.s) { zug.s.ox = zug.s.oy = 0; } nein(m.a, m.b); return; }
+    if (sperre) { if (H.zug) vormerken(m); return; }
+    wahl = -1; if (!H.zug) return; if (!K.erlaubt(S, m)) { if (m.b != null && K.greifbar(S, m.a) && K.greifbar(S, m.b) && K.nachbarn(S, m.a, m.b) && !K.wandZwischen(S, m.a, m.b)) { tipp = null; hinUndZurueck(m.a, m.b); return; } if (zug && zug.s) { zug.s.ox = zug.s.oy = 0; } nein(m.a, m.b); return; }
     tipp = null; H.zug(m);
   }
   function runter(e) {
-    if (!S || !H.zug) return; M.Ton.start(); const i = feldBei(e.clientX, e.clientY); zeigen = false; if (i < 0) { wahl = -1; return; }
+    if (!S || !H.zug) return; M.Ton.start(); let i = feldBei(e.clientX, e.clientY); zeigen = false; if (i < 0) { wahl = -1; return; }
+    if (sperre && !werkzeug) { const s = steinBei(e.clientX, e.clientY), j = s ? feldVon(s.id) : -1; if (j < 0) return; zug = { i: j, x: e.clientX, y: e.clientY, s: null, bei: s, alt: wahl, fertig: 0 }; return; }
     if (werkzeug) { if (sperre) return; if (werkzeug.wahl === 'pfad') { pfad = passt(i) ? [i] : []; zug = { i, pfad: 1 }; return; } if (werkzeug.wahl !== 'paar') { if (passt(i)) H.werkzeug({ i }); else nein(i, -1); return; } }
     tipp = null; const s = amStein(i); zug = { i, x: e.clientX, y: e.clientY, s: !sperre && K.greifbar(S, i) ? s : null, alt: wahl, fertig: 0 }; if (zug.s) { zug.s.vsq = -4; M.Ton.spiel('waehl'); }
   }
@@ -415,7 +488,7 @@
     if (zug.pfad) { const i = feldBei(e.clientX, e.clientY); if (i < 0) return; const l = pfad[pfad.length - 1]; if (pfad.length > 1 && i === pfad[pfad.length - 2]) pfad.pop(); else if (pfad.length < 6 && !pfad.includes(i) && l != null && K.nachbarn(S, l, i)) { pfad.push(i); M.Ton.spiel('waehl'); } return; }
     if (zug.fertig) return; const dx = (e.clientX - zug.x) / f, dy = (e.clientY - zug.y) / f, q = Math.abs(dx) > Math.abs(dy);
     if (zug.s) { zug.s.ox = q ? Math.max(-0.5, Math.min(0.5, dx)) : 0; zug.s.oy = q ? 0 : Math.max(-0.5, Math.min(0.5, dy)); zug.s.vx = zug.s.vy = 0; }
-    if (Math.max(Math.abs(dx), Math.abs(dy)) > 0.34) { const j = zug.i + (q ? Math.sign(dx) : Math.sign(dy) * w), r = (zug.i / w) | 0; zug.fertig = 1; if (j >= 0 && j < w * h && (!q || ((j / w) | 0) === r) && S.z[j]) { if (werkzeug) paar(zug.i, j); else versuche({ a: zug.i, b: j }); } zug = null; }
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > 0.34) { const j = zug.i + (q ? Math.sign(dx) : Math.sign(dy) * w), r = (zug.i / w) | 0; zug.fertig = 1; if (zug.bei) { const t = steinBei(px(zug.bei) + (q ? Math.sign(dx) * f : 0), py(zug.bei) + (q ? 0 : Math.sign(dy) * f)), k = t && t !== zug.bei ? feldVon(t.id) : -1, i = feldVon(zug.bei.id); zug = null; if (i >= 0 && k >= 0 && K.nachbarn(S, i, k)) versuche({ a: i, b: k }); return; } if (j >= 0 && j < w * h && (!q || ((j / w) | 0) === r) && S.z[j]) { if (werkzeug) paar(zug.i, j); else versuche({ a: zug.i, b: j }); } zug = null; }
   }
   function paar(a, b) { if (K.greifbar(S, a) && K.greifbar(S, b) && K.nachbarn(S, a, b) && !K.wandZwischen(S, a, b)) { wahl = -1; H.werkzeug({ i: a, j: b }); } else nein(a, b); }
   function hoch() {
@@ -424,26 +497,27 @@
     if (z.fertig) return; const i = z.i;
     if (z.alt >= 0 && z.alt !== i && K.nachbarn(S, z.alt, i)) { if (werkzeug) paar(z.alt, i); else versuche({ a: z.alt, b: i }); return; }
     if (!werkzeug && S.z[i].it && S.z[i].it.sp) { versuche({ a: i }); return; }
-    wahl = z.alt === i || !K.greifbar(S, i) ? -1 : i;
+    waehle(z.alt === i || !K.greifbar(S, i) ? -1 : i);
   }
+  function waehle(i) { wahl = i; wahlId = i >= 0 && S.z[i].it ? S.z[i].it.id : 0; }
   function taste(e) {
     if (!S || !H.zug || document.querySelector('.karte-hg.auf')) return; const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -w, ArrowDown: w }[e.key];
     if (d) { e.preventDefault(); if (zeiger < 0) zeiger = st.on.indexOf(true); zeigen = true; tipp = null; const quer = Math.abs(d) === 1; let j = zeiger + d; if (werkzeug && pfad.length) { if (pfad.length < 6 && j >= 0 && j < w * h && S.z[j] && !pfad.includes(j) && K.nachbarn(S, zeiger, j)) { pfad.push(j); zeiger = j; M.Ton.spiel('waehl'); } return; } if (wahl >= 0) { if (j >= 0 && j < w * h && S.z[j] && K.nachbarn(S, wahl, j)) { const a = wahl; wahl = -1; if (werkzeug) paar(a, j); else versuche({ a, b: j }); zeiger = j; } return; } while (j >= 0 && j < w * h && (!quer || ((j / w) | 0) === ((zeiger / w) | 0))) { if (S.z[j]) { zeiger = j; break; } j += d; } }
-    else if ((e.key === ' ' || e.key === 'Enter') && zeigen && zeiger >= 0 && !(document.activeElement && document.activeElement.closest('button'))) { e.preventDefault(); if (werkzeug && werkzeug.wahl !== 'paar') { if (werkzeug.wahl === 'pfad') { if (!pfad.length) pfad = [zeiger]; else if (pfad.length > 1) { const p = pfad; pfad = []; H.werkzeug({ i: p[0], pfad: p }); } } else if (passt(zeiger)) H.werkzeug({ i: zeiger }); return; } if (S.z[zeiger].it && S.z[zeiger].it.sp && !werkzeug) versuche({ a: zeiger }); else wahl = wahl === zeiger ? -1 : K.greifbar(S, zeiger) ? zeiger : -1; }
+    else if ((e.key === ' ' || e.key === 'Enter') && zeigen && zeiger >= 0 && !(document.activeElement && document.activeElement.closest('button'))) { e.preventDefault(); if (werkzeug && werkzeug.wahl !== 'paar') { if (werkzeug.wahl === 'pfad') { if (!pfad.length) pfad = [zeiger]; else if (pfad.length > 1) { const p = pfad; pfad = []; H.werkzeug({ i: p[0], pfad: p }); } } else if (passt(zeiger)) H.werkzeug({ i: zeiger }); return; } if (S.z[zeiger].it && S.z[zeiger].it.sp && !werkzeug) versuche({ a: zeiger }); else waehle(wahl === zeiger ? -1 : K.greifbar(S, zeiger) ? zeiger : -1); }
     else if (e.key === 'Escape') { wahl = -1; pfad = []; if (H.abbruch) H.abbruch(); }
   }
 
   M.Brett = {
     init(canvas, platzEl) { leinwand = canvas; c = canvas.getContext('2d'); platz = platzEl; platz.addEventListener('pointerdown', runter); window.addEventListener('pointermove', schiebe); window.addEventListener('pointerup', hoch); window.addEventListener('pointercancel', () => { zug = null; pfad = []; }); window.addEventListener('keydown', taste); window.addEventListener('resize', masse); masse(); laeuft = true; requestAnimationFrame(bild); },
-    lade, spiele, abgleich, masse, hooks: H, setzeHolz, holzSpitze: () => (holz ? holzSpitze() : { x: 0, y: 0 }), nach, pause, tw, aus,
+    lade, spiele, spieleAblauf, wort, abgleich, masse, hooks: H, setzeHolz, holzSpitze: () => (holz ? holzSpitze() : { x: 0, y: 0 }), nach, pause, tw, aus,
     leer() { S = null; holz = null; uhr = []; tweens = []; E.leeren(); },
     /** Alles fällt von oben ins Brett */
     regne() { let m = 0; for (const s of steine.values()) { const y = s.y, d = (s.x * 26) + (h - y) * 42; m = Math.max(m, d); if (s.k === 2) { s.sx = s.sy = 0; tw(s, { sx: 1, sy: 1 }, 380, aus.ueber, 160 + d * 0.8); } else { s.y = y - h - 1.5; tw(s, { y }, 430, (t) => (t < 0.72 ? (t / 0.72) ** 2 : 1 - Math.sin((t - 0.72) / 0.28 * Math.PI) * 0.035), d, () => { s.vsq = 6; M.Ton.spiel('fall'); }); } } for (const v of feld) if (v && v.cov) { v.cs = 0; tw(v, { cs: 1 }, 320, aus.ueber, m + 300); } sperre = true; return pause(m + 640).then(() => { sperre = false; }); },
     /** Sprung zurück (Phönixfeder) */
     zurueck(alt) { for (const s of steine.values()) E.flammen(px(s), py(s), f * 0.4, 1); lade(alt); for (const s of steine.values()) { s.sx = s.sy = 0; tw(s, { sx: 1, sy: 1 }, 340, aus.ueber, zuf(0, 160)); } E.ring(x0 + w * f / 2, y0 + h * f / 2, f * 6, '#ff9a3c', { b: 18, d: 0.7 }); },
     setzeWerkzeug(p) { werkzeug = p; wahl = -1; pfad = []; tipp = null; }, setzeTipp(m, hand) { tipp = m ? { a: m.a, b: m.b, hand } : null; tippZeit = zeit; }, hatTipp: () => !!tipp,
-    gesperrt: () => sperre, sperren(v) { sperre = v; }, holPuffer() { const p = puffer; puffer = null; return p; }, zustand: () => S, freue(s) { if (holz) holz.fr = s || 1; }, mitte: () => ({ x: x0 + w * f / 2, y: y0 + h * f / 2, f }), ort: (i) => ({ x: X(i), y: Y(i), f }), fern: (fn) => { fern.push(fn); return () => { fern = fern.filter((q) => q !== fn); }; },
-    _test: { an: () => (abw = []), takt: (dt) => rechne(dt), male: () => { const l = laeuft; laeuft = true; const q = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; try { bild(letzt + 16); } finally { window.requestAnimationFrame = q; laeuft = l; } }, halt: () => { laeuft = false; } },
+    gesperrt: () => sperre, sperren(v) { sperre = v; }, holPuffer() { const p = puffer && pufferZug(); puffer = null; return p; }, zustand: () => S, freue(s) { if (holz) holz.fr = s || 1; }, mitte: () => ({ x: x0 + w * f / 2, y: y0 + h * f / 2, f }), ort: (i) => ({ x: X(i), y: Y(i), f }), fern: (fn) => { fern.push(fn); return () => { fern = fern.filter((q) => q !== fn); }; },
+    _test: { vormerken, an: () => (abw = []), takt: (dt) => rechne(dt), male: () => { const l = laeuft; laeuft = true; const q = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; try { bild(letzt + 16); } finally { window.requestAnimationFrame = q; laeuft = l; } }, halt: () => { laeuft = false; } },
     _pruef: () => ({ steine: steine.size, kern: S ? S.z.filter((z) => z && z.it).length : 0, tweens: tweens.length, uhr: uhr.length, sperre, teilchen: E.zahl(), zeit }),
   };
 })();

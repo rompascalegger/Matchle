@@ -19,7 +19,7 @@
     <header class="regalkopf">
       <div class="logo" role="img" aria-label="Matchle"><span>M</span><span>a</span><span>t</span><span>c</span><span>h</span><span>l</span><span>e</span><canvas data-bild="zuendholz" data-g="70" aria-hidden="true"></canvas></div>
       <nav class="leiste">
-        <span class="geld" title="Funken"><canvas data-bild="funke" data-g="26" aria-hidden="true"></canvas><b data-geld>0</b></span>
+        <span class="geld" title="Sterne"><canvas data-bild="stern:1" data-g="26" aria-hidden="true"></canvas><b data-geld>0</b></span>
         <button type="button" class="knopf klein" data-tu="laden">Laden</button>
         <button type="button" class="knopf klein" data-tu="handbuch">Handbuch</button>
         <button type="button" class="knopf klein" data-tu="optionen">Optionen</button>
@@ -39,8 +39,9 @@
     </header>
     <section id="ziele" aria-label="Ziele"></section>
     <section class="holzzeile" aria-label="Züge"><b id="zuege" aria-live="polite">0</b><div id="holz"></div></section>
-    <div id="platz" role="application" tabindex="0" aria-label="Spielbrett. Pfeiltasten bewegen, Leertaste wählt."></div>
+    <section id="stand" aria-label="Punktestand"></section>
     <p id="hinweis" aria-live="polite"></p>
+    <div id="platz" role="application" tabindex="0" aria-label="Spielbrett. Pfeiltasten bewegen, Leertaste wählt."></div>
     <section id="koffer" aria-label="Werkzeugkoffer"></section>
   </main>
 
@@ -53,6 +54,7 @@
   <script src="js/kern.js"></script>
   <script src="js/bot.js"></script>
   <script src="js/zeichnen.js"></script>
+  <script src="js/orchester.js"></script>
   <script src="js/ton.js"></script>
   <script src="js/effekte.js"></script>
   <script src="js/brett.js"></script>

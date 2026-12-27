@@ -29,7 +29,7 @@
   function ring(x, y, r, f, o) { o = o || {}; neu({ k: 4, x, y, vx: 0, vy: 0, d: o.d || 0.42, r, f, b: o.b || 7, r0: o.r0 || 0 }); }
   function blitz(x, y, r, f, d) { neu({ k: 5, x, y, vx: 0, vy: 0, d: d || 0.3, r, f, ro: zuf(0, 1.5), dr: zuf(-3, 3) }); }
   function licht(x, y, r, f, d) { neu({ k: 6, x, y, vx: 0, vy: 0, d: d || 0.35, r, f }); }
-  function text(x, y, t, f, g, o) { o = o || {}; neu({ k: 7, x, y, vx: 0, vy: o.vy == null ? -46 : o.vy, d: o.d || 0.95, t, f, r: g, ro: o.ro || 0 }); }
+  function text(x, y, t, f, g, o) { o = o || {}; return neu({ k: 7, x, y, vx: 0, vy: o.vy == null ? -46 : o.vy, d: o.d || 0.95, t, f, r: g, ro: o.ro || 0 }); }
   function zacken(x1, y1, x2, y2, f, d) { const p = [], n = 9; for (let i = 0; i <= n; i++) { const t = i / n, q = i && i < n ? zuf(-1, 1) * 15 : 0, l = Math.hypot(x2 - x1, y2 - y1) || 1; p.push(x1 + (x2 - x1) * t - (y2 - y1) / l * q, y1 + (y2 - y1) * t + (x2 - x1) / l * q); } neu({ k: 8, x: x1, y: y1, vx: 0, vy: 0, d: d || 0.3, p, f }); }
   function konfetti(x, y, n, w, kraft) { const fs = ['#e23b3f', '#f7b51c', '#2fa866', '#3b7fe0', '#a350c9', '#fbeed3']; for (let i = 0; i < n; i++) { const a = (w == null ? -Math.PI / 2 : w) + zuf(-0.8, 0.8), v = (kraft || 700) * zuf(0.35, 1.1); neu({ k: 9, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, f: fs[i % 6], d: zuf(1.5, 3), r: zuf(4, 8), ro: Math.random() * TAU, dr: zuf(-9, 9), g: 480 }); } }
   /** Etwas fliegt von A nach B. bild: Leinwand oder null, spur: Farbe der Leuchtspur */

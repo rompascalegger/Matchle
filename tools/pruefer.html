@@ -34,10 +34,66 @@ function gesund(S, wo) {
 }
 
 let loes = 0, zuege = 0, wz = 0; const zeilen = [];
+
+// Leeres Brett 9 × 9 ohne Hindernisse, auf dem nichts zusammenpasst
+function testbrett() {
+  const T = K.neu({ nr: 0, w: 9, h: 9, m: null, f: [0, 1, 2, 3, 4], zg: 20, ziele: [['farbe', 999, 0]], d: [], st: [1, 2] }, 5, {});
+  T.z.forEach((z, i) => { z.it.c = (((i / 9) | 0) * 2 + i % 9) % 5; }); return T;
+}
+// Jede Form aus 4 bis 7 zusammenhängenden Steinen gibt ein Feuerwerk, drei Steine geben nichts
+let formen = 0;
+function pruefeFormen() {
+  let alle = [[[0, 0]]]; const norm = (z) => { const a = Math.min(...z.map((q) => q[0])), b = Math.min(...z.map((q) => q[1])); return z.map(([x, y]) => [x - a, y - b]).sort((p, q) => p[0] - q[0] || p[1] - q[1]); };
+  for (let n = 2; n <= 7; n++) {
+    const neu = new Map(); for (const z of alle) for (const [r, c] of z) for (const [a, b] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const q = [r + a, c + b]; if (z.some((v) => v[0] === q[0] && v[1] === q[1])) continue; const f = norm([...z, q]); neu.set(JSON.stringify(f), f); }
+    alle = [...neu.values()]; if (n < 3) continue;
+    for (const z of alle) {
+      const T = testbrett(), li = z.map(([r, c]) => (r + 1) * 9 + c + 1); li.forEach((i) => { T.z[i].it.c = 5; });
+      const g = K.gruppen(T, [li[0]]), gerade = z.every((q) => q[0] === z[0][0]) || z.every((q) => q[1] === z[0][1]); formen++;
+      if (n === 3) { if (g.length !== (gerade ? 1 : 0) || (g[0] && K.lohn(g[0], 9))) klage('Dreierform falsch: ' + JSON.stringify(z)); continue; }
+      if (g.length !== 1 || g[0].z.length !== n || !K.lohn(g[0], 9)) klage('Form ohne Feuerwerk: ' + JSON.stringify(z));
+    }
+  }
+}
+// Zwei Feuerwerke zusammen treffen mindestens, was beide einzeln treffen
+let paare = 0;
+function pruefePaare() {
+  const spiel = (sa, sb) => {
+    const T = testbrett(); T.schirm = 99; Object.assign(T.z[40].it, { sp: sa, c: -1 }); if (sb) Object.assign(T.z[41].it, { sp: sb, c: -1 });
+    const ph = K.zug(T, sb ? { a: 40, b: 41 } : { a: 40 }, true), hit = ph.find((p) => p.p === 'hit'), weg = new Set(), art = new Set();
+    hit.ev.forEach((e) => { if (e.e === 'weg') weg.add(e.i); if (e.e === 'boom') art.add(e.s); if (e.e === 'sprung') art.add(3); if (e.e === 'mach') weg.add(e.i); }); return { weg, art };
+  };
+  const einzeln = {}; for (let s = 1; s <= 7; s++) einzeln[s] = spiel(s);
+  for (let a = 1; a <= 7; a++) for (let b = a; b <= 7; b++) {
+    const k = spiel(a, b); paare++;
+    for (const s of [a, b]) {
+      if (!(k.art.has(s) || (s < 3 && (k.art.has(1) || k.art.has(2))))) klage(`Paar ${a}+${b}: Wirkung ${s} fehlt`);
+      if (s === 3 || s === 5 || a === 3 || b === 3 || b === 5) continue;      // Frosch und Rad suchen sich ihren Ort selbst
+      const sp = s < 3 && a < 3 && b < 3 ? [] : [...einzeln[s].weg].map((i) => i + 1).filter((i) => i % 9 && i !== 41 && i !== 40);
+      const fehlt = sp.filter((i) => !k.weg.has(i)); if (fehlt.length) klage(`Paar ${a}+${b}: ${fehlt.length} Felder von ${s} fehlen`);
+    }
+  }
+}
+// Alle Paare von Werkzeugen auf Brettern mit Hindernissen
+let wpaare = 0;
+function pruefeWerkzeugpaare() {
+  const wzs = POWERUPS.filter((p) => p.art === 'wz' && p.id !== 'feder');
+  wzs.forEach((p, x) => wzs.forEach((q, y) => {
+    if (y <= x || (p.wahl === 'paar' && q.wahl === 'pfad') || (q.wahl === 'paar' && p.wahl === 'pfad')) return;
+    for (const nr of [7, 48, 97, 128, 176, 245, 288, 299]) {
+      const S = K.neu(LEVEL[nr - 1], x * 31 + y * 7 + nr, {}), fe = []; for (let i = 0; i < S.z.length; i++) if (K.farbe(S, i) >= 0 && K.greifbar(S, i)) fe.push(i);
+      const o = { mit: q.id, i: fe[(x * 5 + y * 3) % fe.length] }; if (p.wahl === 'paar' || q.wahl === 'paar') { const a = fe.find((i) => i % S.w < S.w - 1 && fe.includes(i + 1) && !K.wandZwischen(S, i, i + 1)); if (a == null) continue; o.i = a; o.j = a + 1; }
+      if (p.wahl === 'pfad' || q.wahl === 'pfad') { o.pfad = [o.i]; for (let k = 0; k < 4; k++) { const l = o.pfad[o.pfad.length - 1], j = [l + 1, l + S.w, l - 1, l - S.w].find((v) => v >= 0 && S.z[v] && K.nachbarn(S, l, v) && !o.pfad.includes(v)); if (j == null) break; o.pfad.push(j); } }
+      const ph = K.werkzeug(S, p.id, o, true); wpaare++; gesund(S, `Level ${nr} (${p.id}+${q.id})`);
+      const da = ph.flatMap((f) => f.ev || []).filter((e) => e.e === 'werkzeug').map((e) => e.w); for (const t of [p, q]) if (t.id !== 'zange' && t.id !== 'blasebalg' && !da.includes(t.id)) klage(`${p.id}+${q.id}: ${t.id} wirkt nicht`);
+    }
+  }));
+}
 async function los() {
   if (LEVEL.length !== 300) klage('Es sind ' + LEVEL.length + ' statt 300 Level');
   if (POWERUPS.length !== 30) klage('Es sind ' + POWERUPS.length + ' statt 30 Powerups');
   if (new Set(SCHACHTELN.map((s) => s.h)).size !== 30) klage('Hindernisse sind nicht 30 verschiedene');
+  pruefeFormen(); pruefePaare(); pruefeWerkzeugpaare();
   for (let n = 1; n <= LEVEL.length; n++) {
     const L = LEVEL[n - 1], b = Math.floor((n - 1) / 10);
     if (!L) { klage('Level ' + n + ' fehlt'); continue; }
@@ -73,7 +129,7 @@ async function los() {
     if (n % 10 === 0) { st.textContent = `prüft … ${n} von 300`; await new Promise((r) => setTimeout(r)); }
   }
   const zg = LEVEL.filter(Boolean).map((L) => L.zg);
-  aus.textContent = (F.length ? F.join('\n') : `${loes} Lösungen nachgespielt (${zuege} Züge), alle gewonnen und mit mindestens einem Zug Reserve.\nJede der 30 Schachteln bringt ihr Hindernis neu ein, keines kommt früher vor.\n${wz} Werkzeug-Einsätze in Zufallspartien ohne kaputtes Brett.`) + `\n\nZugzahl: ${Math.min(...zg)} bis ${Math.max(...zg)}, im Schnitt ${(zg.reduce((a, b) => a + b, 0) / zg.length).toFixed(1)}`;
+  aus.textContent = (F.length ? F.join('\n') : `${loes} Lösungen nachgespielt (${zuege} Züge), alle gewonnen und mit mindestens einem Zug Reserve.\nJede der 30 Schachteln bringt ihr Hindernis neu ein, keines kommt früher vor.\n${wz} Werkzeug-Einsätze in Zufallspartien ohne kaputtes Brett.\n${formen} Steinformen geprüft: drei geben nichts, jede ab vier gibt ein Feuerwerk.\n${paare} Feuerwerkspaare vereinen beide Wirkungen, ${wpaare} Einsätze kombinierter Werkzeuge laufen sauber.`) + `\n\nZugzahl: ${Math.min(...zg)} bis ${Math.max(...zg)}, im Schnitt ${(zg.reduce((a, b) => a + b, 0) / zg.length).toFixed(1)}`;
   st.textContent = F.length ? 'Fehler gefunden' : 'Alles in Ordnung: jedes Level ist lösbar'; st.className = F.length ? 'nein' : 'ok';
   window.ERGEBNIS = { ok: !F.length, F };
 }

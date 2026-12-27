@@ -300,6 +300,24 @@
   // Oberfläche
   Z.funke = (c) => { form(c, sternPfad(44, 18, 4, 0, 0.12), '#ffd23f', '#f28a1c', '#fff3b8', { raster: 0 }); fuell(c, sternPfad(17, 8, 4, 0, 0.1), '#fff'); };
   Z.stern = (c, an) => form(c, STERN, an ? '#ffc93c' : '#4a3d6a', an ? '#e58a10' : '#33285a', an ? '#fff0b0' : null);
+  /* Das erloschene Hölzchen als Lohn eines Levels: 0 normal, 1 Bronze, 2 Silber, 3 Gold */
+  const METALL = M.METALL = [
+    { n: 'Normal', g: '#e7b56c', d: '#b97a38', h: '#ffeec4', k: '#4a3d5e', kd: '#2c2240', kh: '#8f80ab' },
+    { n: 'Bronze', g: '#d98a4a', d: '#8f4a1c', h: '#ffd0a0', k: '#b8682e', kd: '#74380f', kh: '#f5b27a' },
+    { n: 'Silber', g: '#cfd9ea', d: '#8391ad', h: '#ffffff', k: '#a9b6ce', kd: '#66738f', kh: '#f4f8ff' },
+    { n: 'Gold', g: '#ffce3a', d: '#d18a0c', h: '#fff6c2', k: '#f0ab1c', kd: '#a8650a', kh: '#ffe98f' },
+  ];
+  Z.endholz = (c, k) => {
+    const m = METALL[k || 0]; c.save(); c.rotate(0.42); c.translate(-2, 4);
+    // verkohlter, gekrümmter Kopf
+    form(c, P('M-9 -8 C-10 -22 -15 -32 -9 -44 C-5 -53 6 -54 10 -46 C13 -39 7 -35 7 -28 C7 -20 11 -16 11 -8Z'), m.k, m.kd, null, { rand: 9, raster: 0, v: 4 }); strich(c, 'M-3 -14 C-4 -24 -7 -32 -2 -42', m.kh, 3);
+    // Holz mit Gesicht
+    form(c, P('M-14 -10 L-8 -14 L-3 -9 L3 -14 L8 -9 L14 -13 V38 Q14 46 6 46 H-6 Q-14 46 -14 38Z'), m.g, m.d, null, { rand: 9, raster: 0, v: 5 }); strich(c, 'M-9 -4 V38', m.h, 3.4);
+    for (const s of [-1, 1]) strich(c, `M${s * 6 - 3} 13 q3 -4.5 6 0`, TUSCHE, 2.6); strich(c, 'M-4 20 Q0 25 4 20', TUSCHE, 2.6); c.globalAlpha = 0.5; for (const s of [-1, 1]) fuell(c, kreis(s * 9.5, 19, 2.4), '#ff7a6a'); c.globalAlpha = 1;
+    c.restore();
+    if (!k) { strich(c, 'M25 -36 q7 -6 1 -12 q-5 -5 2 -9', 'rgba(170,160,196,.8)', 3); }
+    if (k > 1) for (const [x, y, r] of k > 2 ? [[-26, -22, 9], [36, 8, 7], [-34, 26, 6]] : [[-26, -20, 7], [34, 12, 6]]) fuell(c, sternPfad(r, r * 0.3, 4, 0, 0.05), '#ffffff');
+  };
   Z.rakete = Z.fw2; Z.frosch = Z.fw3; Z.boeller = Z.fw4; Z.rad = Z.fw5; Z.komet = Z.fw6; Z.nova = Z.fw7;
   Z.hand = (c) => form(c, P('M-8 -42 C0 -46 6 -42 7 -34 L9 -10 C20 -12 34 -8 34 4 C36 24 30 42 12 44 C-6 46 -16 34 -30 14 C-34 6 -26 0 -18 6 L-10 12 L-14 -34 C-14 -38 -12 -41 -8 -42Z'), '#fff4dc', '#dcb98a', null);
 
@@ -383,5 +401,5 @@
     c.strokeStyle = TUSCHE; c.lineWidth = 3; c.beginPath(); c.roundRect(9, 9, W - 18, H - 18, 7); c.stroke();
   }
 
-  M.Zeichnen = { Z, bild, leeren, fuelle, etikett, form, strich, fuell, kreis, eck, sternPfad, flamme, streichholz, schrift, KLANG, TUSCHE, PAPIER, UMRISS };
+  M.Zeichnen = { Z, bild, leeren, fuelle, etikett, form, strich, fuell, glanz, kreis, eck, sternPfad, flamme, streichholz, schrift, KLANG, TUSCHE, PAPIER, UMRISS };
 })(self);

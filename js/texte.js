@@ -84,43 +84,73 @@
 
   /* Die 30 Powerups.
      art: 'fw' entsteht auf dem Brett · 'wz' Werkzeug im Spiel · 'st' Starthilfe vor dem Spiel
-     ab: Level, ab dem es im Koffer liegt · p: Preis in Funken
+     ab: Level, ab dem es im Koffer liegt · p: Preis in Sternen
      wahl: was man antippt – 'feld', 'stein', 'paar', 'pfad' oder nichts */
   M.POWERUPS = [
-    { id: 'rakete', art: 'fw', n: 'Rakete', form: '4 in einer Reihe', t: 'Fegt eine ganze Reihe oder Spalte leer.' },
-    { id: 'frosch', art: 'fw', n: 'Knallfrosch', form: '4 im Quadrat', t: 'Trifft seine Nachbarn und springt dann auf ein Ziel.' },
-    { id: 'boeller', art: 'fw', n: 'Böller', form: '5 als L oder T', t: 'Sprengt alles im Umkreis von zwei Feldern.' },
-    { id: 'rad', art: 'fw', n: 'Feuerrad', form: '5 in einer Reihe', t: 'Holt alle Steine einer Farbe. Tausch es mit der Farbe, die du willst.' },
-    { id: 'komet', art: 'fw', n: 'Komet', form: '6 zusammen', t: 'Schlägt ein und räumt drei Reihen und drei Spalten.' },
-    { id: 'nova', art: 'fw', n: 'Supernova', form: '7 oder mehr zusammen', t: 'Trifft jedes Feld auf dem Brett.' },
+    { id: 'rakete', art: 'fw', n: 'Rakete', form: '4 in einer Reihe oder als L', t: 'Fegt eine ganze Reihe oder Spalte leer.' },
+    { id: 'frosch', art: 'fw', n: 'Knallfrosch', form: '4 als Quadrat, T oder Z', t: 'Trifft seine Nachbarn und springt dann auf ein Ziel.' },
+    { id: 'boeller', art: 'fw', n: 'Böller', form: '5 in jeder Form mit Knick', t: 'Sprengt alles im Umkreis von zwei Feldern.' },
+    { id: 'rad', art: 'fw', n: 'Feuerrad', form: '5 in gerader Reihe', t: 'Holt alle Steine einer Farbe. Tausch es mit der Farbe, die du willst.' },
+    { id: 'komet', art: 'fw', n: 'Komet', form: '6 oder 7 zusammen', t: 'Schlägt ein und räumt drei Reihen und drei Spalten.' },
+    { id: 'nova', art: 'fw', n: 'Supernova', form: '8 oder mehr zusammen', t: 'Trifft jedes Feld auf dem Brett.' },
 
-    { id: 'zuendholz', art: 'wz', ab: 3, p: 40, wahl: 'feld', n: 'Zündholz', t: 'Trifft ein einzelnes Feld.' },
-    { id: 'wunderkerze', art: 'wz', ab: 7, p: 80, wahl: 'feld', n: 'Wunderkerze', t: 'Brennt ein Quadrat von 3 × 3 Feldern frei.' },
-    { id: 'blasebalg', art: 'wz', ab: 10, p: 50, n: 'Blasebalg', t: 'Wirbelt alle Steine neu durcheinander.' },
-    { id: 'fontaene', art: 'wz', ab: 13, p: 90, wahl: 'feld', n: 'Feuerfontäne', t: 'Schiesst durch die Spalte hoch und verbrennt unten auch die Nachbarn.' },
-    { id: 'zange', art: 'wz', ab: 19, p: 60, wahl: 'paar', n: 'Zange', t: 'Tauscht zwei Nachbarn, auch wenn nichts zusammenpasst.' },
-    { id: 'feder', art: 'wz', ab: 22, p: 70, n: 'Phönixfeder', t: 'Macht deinen letzten Zug ungeschehen.' },
-    { id: 'bengal', art: 'wz', ab: 26, p: 120, wahl: 'stein', n: 'Bengalfeuer', t: 'Verbrennt alle Steine in der Farbe, die du antippst.' },
-    { id: 'zuendschnur', art: 'wz', ab: 30, p: 90, wahl: 'pfad', n: 'Zündschnur', t: 'Zieh eine Schnur über bis zu sechs Felder. Sie brennt der Reihe nach ab.' },
-    { id: 'farbpulver', art: 'wz', ab: 34, p: 80, wahl: 'stein', n: 'Farbpulver', t: 'Färbt die acht Nachbarn wie den Stein, den du antippst.' },
-    { id: 'sanduhr', art: 'wz', ab: 42, p: 120, n: 'Sanduhr', t: 'Schenkt dir fünf Züge.' },
-    { id: 'tauwetter', art: 'wz', ab: 46, p: 110, n: 'Tauwetter', t: 'Trifft alles, was über den Steinen liegt: Eis, Ketten, Netze, Schaum, Rauch, Katzen.' },
-    { id: 'brennglas', art: 'wz', ab: 50, p: 70, wahl: 'feld', n: 'Brennglas', t: 'Bringt 3 × 3 Felder fünf Züge lang zum Glühen.' },
-    { id: 'kreuzfeuer', art: 'wz', ab: 58, p: 100, wahl: 'feld', n: 'Kreuzfeuer', t: 'Brennt beide Diagonalen durch das Feld.' },
-    { id: 'presslufthammer', art: 'wz', ab: 66, p: 130, n: 'Presslufthammer', t: 'Trifft jedes Hindernis, das ein Feld versperrt.' },
-    { id: 'lava', art: 'wz', ab: 74, p: 110, n: 'Lavastrom', t: 'Räumt die zwei untersten Felder jeder Spalte.' },
-    { id: 'funkenregen', art: 'wz', ab: 82, p: 130, n: 'Funkenregen', t: 'Sechs Funken suchen sich selbst die wichtigsten Ziele.' },
-    { id: 'schirm', art: 'wz', ab: 90, p: 90, n: 'Regenschirm', t: 'Vier Züge lang ruhen alle Hindernisse, die sich sonst bewegen oder wachsen.' },
-    { id: 'spiegelkugel', art: 'wz', ab: 100, p: 140, n: 'Spiegelkugel', t: 'Verdoppelt alles Feuerwerk auf dem Brett. Ist keines da, zaubert sie zwei Stück.' },
+    { id: 'zuendholz', art: 'wz', ab: 3, p: 2, wahl: 'feld', n: 'Zündholz', t: 'Trifft ein einzelnes Feld.' },
+    { id: 'wunderkerze', art: 'wz', ab: 7, p: 3, wahl: 'feld', n: 'Wunderkerze', t: 'Brennt ein Quadrat von 3 × 3 Feldern frei.' },
+    { id: 'blasebalg', art: 'wz', ab: 10, p: 2, n: 'Blasebalg', t: 'Wirbelt alle Steine neu durcheinander.' },
+    { id: 'fontaene', art: 'wz', ab: 13, p: 4, wahl: 'feld', n: 'Feuerfontäne', t: 'Schiesst durch die Spalte hoch und verbrennt unten auch die Nachbarn.' },
+    { id: 'zange', art: 'wz', ab: 19, p: 3, wahl: 'paar', n: 'Zange', t: 'Tauscht zwei Nachbarn, auch wenn nichts zusammenpasst.' },
+    { id: 'feder', art: 'wz', ab: 22, p: 3, n: 'Phönixfeder', t: 'Macht deinen letzten Zug ungeschehen.' },
+    { id: 'bengal', art: 'wz', ab: 26, p: 5, wahl: 'stein', n: 'Bengalfeuer', t: 'Verbrennt alle Steine in der Farbe, die du antippst.' },
+    { id: 'zuendschnur', art: 'wz', ab: 30, p: 4, wahl: 'pfad', n: 'Zündschnur', t: 'Zieh eine Schnur über bis zu sechs Felder. Sie brennt der Reihe nach ab.' },
+    { id: 'farbpulver', art: 'wz', ab: 34, p: 3, wahl: 'stein', n: 'Farbpulver', t: 'Färbt die acht Nachbarn wie den Stein, den du antippst.' },
+    { id: 'sanduhr', art: 'wz', ab: 42, p: 5, n: 'Sanduhr', t: 'Schenkt dir fünf Züge.' },
+    { id: 'tauwetter', art: 'wz', ab: 46, p: 4, n: 'Tauwetter', t: 'Trifft alles, was über den Steinen liegt: Eis, Ketten, Netze, Schaum, Rauch, Katzen.' },
+    { id: 'brennglas', art: 'wz', ab: 50, p: 3, wahl: 'feld', n: 'Brennglas', t: 'Bringt 3 × 3 Felder fünf Züge lang zum Glühen.' },
+    { id: 'kreuzfeuer', art: 'wz', ab: 58, p: 4, wahl: 'feld', n: 'Kreuzfeuer', t: 'Brennt beide Diagonalen durch das Feld.' },
+    { id: 'presslufthammer', art: 'wz', ab: 66, p: 5, n: 'Presslufthammer', t: 'Trifft jedes Hindernis, das ein Feld versperrt.' },
+    { id: 'lava', art: 'wz', ab: 74, p: 4, n: 'Lavastrom', t: 'Räumt die zwei untersten Felder jeder Spalte.' },
+    { id: 'funkenregen', art: 'wz', ab: 82, p: 5, n: 'Funkenregen', t: 'Sechs Funken suchen sich selbst die wichtigsten Ziele.' },
+    { id: 'schirm', art: 'wz', ab: 90, p: 4, n: 'Regenschirm', t: 'Vier Züge lang ruhen alle Hindernisse, die sich sonst bewegen oder wachsen.' },
+    { id: 'spiegelkugel', art: 'wz', ab: 100, p: 6, n: 'Spiegelkugel', t: 'Verdoppelt alles Feuerwerk auf dem Brett. Ist keines da, zaubert sie zwei Stück.' },
 
-    { id: 'extraholz', art: 'st', ab: 5, p: 60, n: 'Langes Holz', t: 'Du startest mit drei Zügen mehr.' },
-    { id: 'raketenstart', art: 'st', ab: 16, p: 70, n: 'Raketenstart', t: 'Drei Raketen liegen schon auf dem Brett.' },
-    { id: 'boellerstart', art: 'st', ab: 38, p: 80, n: 'Böllerstart', t: 'Zwei Böller liegen schon auf dem Brett.' },
-    { id: 'dauerglut', art: 'st', ab: 54, p: 80, n: 'Dauerglut', t: 'Glut hält in diesem Level sechs statt drei Züge.' },
-    { id: 'radstart', art: 'st', ab: 70, p: 100, n: 'Radstart', t: 'Ein Feuerrad liegt schon auf dem Brett.' },
-    { id: 'farbfilter', art: 'st', ab: 86, p: 110, n: 'Farbfilter', t: 'Zwölf Züge lang fällt eine Farbe weniger nach.' },
+    { id: 'extraholz', art: 'st', ab: 5, p: 3, n: 'Langes Holz', t: 'Du startest mit drei Zügen mehr.' },
+    { id: 'raketenstart', art: 'st', ab: 16, p: 3, n: 'Raketenstart', t: 'Drei Raketen liegen schon auf dem Brett.' },
+    { id: 'boellerstart', art: 'st', ab: 38, p: 3, n: 'Böllerstart', t: 'Zwei Böller liegen schon auf dem Brett.' },
+    { id: 'dauerglut', art: 'st', ab: 54, p: 3, n: 'Dauerglut', t: 'Glut hält in diesem Level sechs statt drei Züge.' },
+    { id: 'radstart', art: 'st', ab: 70, p: 4, n: 'Radstart', t: 'Ein Feuerrad liegt schon auf dem Brett.' },
+    { id: 'farbfilter', art: 'st', ab: 86, p: 4, n: 'Farbfilter', t: 'Zwölf Züge lang fällt eine Farbe weniger nach.' },
   ];
   M.PU = {};
   M.POWERUPS.forEach((p) => { M.PU[p.id] = p; });
+  // Je zwei Feuerwerke zusammen: beide Wirkungen in einem
+  M.KOMBI = [
+    ['rakete', 'rakete', 'Reihe und Spalte zugleich.'],
+    ['rakete', 'frosch', 'Der Frosch trägt die Rakete zu einem Ziel und zündet sie dort.'],
+    ['rakete', 'boeller', 'Drei Reihen und drei Spalten, in der Mitte die Sprengung.'],
+    ['rakete', 'rad', 'Alle Steine einer Farbe werden zu Raketen.'],
+    ['rakete', 'komet', 'Der Komet räumt fünf Reihen und fünf Spalten.'],
+    ['rakete', 'nova', 'Raketen durch drei Reihen und Spalten, dann zwei Supernova-Wellen.'],
+    ['frosch', 'frosch', 'Drei Frösche springen auf drei Ziele.'],
+    ['frosch', 'boeller', 'Der Frosch legt den Böller auf ein Ziel.'],
+    ['frosch', 'rad', 'Alle Steine einer Farbe werden zu Knallfröschen.'],
+    ['frosch', 'komet', 'Zwei Frösche holen je einen Kometen auf ein Ziel.'],
+    ['frosch', 'nova', 'Eine Supernova hier, eine zweite trägt der Frosch zum Ziel.'],
+    ['boeller', 'boeller', 'Eine Sprengung mit doppeltem Umkreis.'],
+    ['boeller', 'rad', 'Alle Steine einer Farbe werden zu Böllern.'],
+    ['boeller', 'komet', 'Riesensprengung und dazu fünf Reihen und fünf Spalten.'],
+    ['boeller', 'nova', 'Riesensprengung, dann zwei Supernova-Wellen.'],
+    ['rad', 'rad', 'Zwei Farben gehen in Flammen auf, danach zweimal das ganze Brett.'],
+    ['rad', 'komet', 'Bis zu fünf Steine einer Farbe werden zu Kometen, der Rest der Farbe verbrennt.'],
+    ['rad', 'nova', 'Bis zu drei Steine einer Farbe werden zur Supernova, der Rest der Farbe verbrennt.'],
+    ['komet', 'komet', 'Zwei Einschläge, jeder räumt sieben Reihen und sieben Spalten.'],
+    ['komet', 'nova', 'Fünf Reihen und Spalten, dann zwei Supernova-Wellen.'],
+    ['nova', 'nova', 'Drei Wellen über das ganze Brett.'],
+  ];
+  /* Endlos-Level: nur drei Muster. Alle „punkte“ gibt es einen Zug dazu, jeder weitere kostet „mehr“ Punkte zusätzlich.
+     laden: Powerup und Preis in Zügen */
+  M.ENDLOS = {
+    nr: 0, w: 8, h: 8, loch: [], zg: 20, ziele: [], d: [], endlos: { punkte: 2000, mehr: 50, dicht: 0.3 },
+    laden: [['wunderkerze', 5], ['rakete', 5], ['frosch', 6], ['farbpulver', 6], ['boeller', 8], ['bengal', 10], ['komet', 10], ['rad', 12], ['spiegelkugel', 12], ['nova', 15]],
+  };
   M.FWNAME = ['', 'rakete', 'rakete', 'frosch', 'boeller', 'rad', 'komet', 'nova'];
 })(typeof self !== 'undefined' ? self : this);

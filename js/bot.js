@@ -16,6 +16,7 @@
   function bewerte(S) {
     if (S.status === 'sieg' || K.gewonnen(S)) return 1e6 + S.mv * 50 + S.punkte / 100;
     let v = S.mv * 1.2;
+    if (S.el) v += S.punkte / 90;
     const will = {}, farb = {};
     for (const g of S.ziele) if (g.r > 0) {
       if (g.t === 'farbe') { farb[g.c] = 1; v -= g.r * 1.6; } else { will[g.t] = 1; v -= g.r * LAST[g.t]; }
@@ -50,6 +51,7 @@
   // patzer = Chance, nur irgendeinen der sechs besten Züge zu nehmen (so spielt er eher wie ein Mensch)
   function bester(S, fremd, proben, patzer) {
     const zs = K.zuege(S), rang = patzer ? [] : null;
+    if (!zs.length) return null;
     let best = null, bv = -1e9;
     for (const m of zs) {
       let v = 0; const n = proben || 1;

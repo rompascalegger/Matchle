@@ -57,6 +57,7 @@
     if (S.maul) T.maul = Object.assign({}, S.maul);
     if (S.regen) T.regen = Object.assign({}, S.regen);
     T.stat = Object.assign({}, S.stat);
+    if (S.el) T.el = Object.assign({}, S.el);
     return T;
   }
 
@@ -116,6 +117,8 @@
       ziele: L.ziele.map(([t, m, c]) => ({ t, c: c == null ? -1 : c, n: m, r: m })),
       schl: 0, birne: 1, maul: null, regen: null, filter: null, status: 'spiel', kasc: 0,
       stat: { fw: 0, glut: 0, kasc: 0 },
+      // Endlos: n verdiente Züge, bei wie vielen Punkten der nächste kommt
+      el: L.endlos ? { n: 0, ab: 0, naechst: L.endlos.punkte } : null,
     };
     for (let i = 0; i < n; i++) S.z[i] = st.on[i] ? leer() : null;
     if (L.regen) S.regen = { c: L.regen[0], d: L.regen[1] };
@@ -157,7 +160,7 @@
           if (!passtRueckwaerts(S, i, it.c)) break;
         }
       }
-      if (zuege(S, 3).length >= 3) break;
+      if (zuege(S, 3).length >= 3 && !gruppen(S).length) break;
     }
     for (const [t, v, i] of merk) {
       const it = S.z[i].it;
@@ -232,6 +235,17 @@
       (d && l && col(i + w - 1) === c) || (d && e && col(i + w + 1) === c);
   }
 
+  // Gleiche Farbe, Kante an Kante: ab vier Steinen gilt jede Form, wenn der getauschte Stein dazugehört
+  function haufen(S, i, col, genug) {
+    const c = col(i), w = S.w, n = S.z.length;
+    if (c < 0) return [];
+    const li = [i], da = new Set(li);
+    for (let k = 0; k < li.length && li.length < genug; k++) {
+      const q = li[k], s = q % w;
+      for (const j of [q - w, q + w, s > 0 ? q - 1 : -1, s < w - 1 ? q + 1 : -1]) if (j >= 0 && j < n && !da.has(j) && col(j) === c) { da.add(j); li.push(j); }
+    }
+    return li;
+  }
   function erlaubt(S, m) {
     const { a, b } = m;
     const za = S.z[a];
@@ -244,7 +258,7 @@
     if (zb.it.sp && !imRegen(S, a)) return true;
     const col = (i) => farbe(S, i === a ? b : i === b ? a : i);
     // die Farbe folgt dem Stein, der Deckel bleibt auf dem Feld (nur Rauch ist hier möglich)
-    return trifftBei(S, a, col) || trifftBei(S, b, col);
+    return trifftBei(S, a, col) || trifftBei(S, b, col) || haufen(S, a, col, 4).length >= 4 || haufen(S, b, col, 4).length >= 4;
   }
 
   function zuege(S, max) {
@@ -260,7 +274,9 @@
   }
 
   // ---------- Treffergruppen ----------
-  function gruppen(S) {
+  /* Reihen ab drei und Viererquadrate zünden immer. `von` sind die Felder, die der Spieler gerade getauscht hat:
+     Dort zählt jede zusammenhängende Form ab vier Steinen. Angrenzende Steine gleicher Farbe brennen mit. */
+  function gruppen(S, von) {
     const w = S.w, h = S.h, n = w * h;
     const col = new Int8Array(n);
     let any = false;
@@ -290,30 +306,43 @@
       const i = r * w + c, f = col[i];
       if (f >= 0 && col[i + 1] === f && col[i + w] === f && col[i + w + 1] === f) { eins(i, i + 1); eins(i, i + w); eins(i, i + w + 1); quad.push(i); }
     }
+    if (von) for (const i of von) if (col[i] >= 0 && p[i] < 0) { const li = haufen(S, i, (q) => col[q], 99); if (li.length >= 4) for (const q of li) eins(i, q); }
     if (!any) return [];
+    for (let i = 0, li = []; i < n; i++) if (p[i] >= 0) { li.push(i); while (li.length) { const q = li.pop(), s = q % w; for (const j of [q - w, q + w, s > 0 ? q - 1 : -1, s < w - 1 ? q + 1 : -1]) if (j >= 0 && j < n && col[j] === col[q] && (p[j] < 0 || finde(j) !== finde(q))) { eins(q, j); li.push(j); } } }
     for (const [i, l, v] of laeufe) { const k = finde(i); const m = v ? mv : mh; if (!(m[k] >= l)) m[k] = l; }
     for (const i of quad) qu[finde(i)] = 1;
     const g = {};
     for (let i = 0; i < n; i++) if (p[i] >= 0) { const k = finde(i); (g[k] = g[k] || { c: col[i], z: [], h: mh[k] || 0, v: mv[k] || 0, q: qu[k] || 0 }).z.push(i); }
     return Object.values(g);
   }
-  function lohn(g) {
+  // Welche Form gibt welches Feuerwerk? Drei Steine geben nichts, jede Form ab vier gibt etwas.
+  function lohn(g, w) {
     const n = g.z.length;
-    if (n >= 7) return NOVA;
-    if (n === 6) return KOMET;
-    if (g.h >= 5 || g.v >= 5) return RAD;
-    if (g.h >= 3 && g.v >= 3) return BOELLER;
+    if (n >= 8) return NOVA;
+    if (n >= 6) return KOMET;
+    if (n === 5) return g.h === 5 || g.v === 5 ? RAD : BOELLER;
+    if (n < 4) return 0;
     if (g.h === 4) return RV;
     if (g.v === 4) return RH;
-    if (g.q) return FROSCH;
-    return 0;
+    // vier Steine mit Knick: L wird Rakete, die kompakten Formen (Quadrat, T, Z) werden Knallfrosch
+    if (g.h === 3 || g.v === 3) {
+      const mitte = g.z.find((i) => { let m = 0; for (const j of g.z) { const d = Math.abs(i - j); if (d === w || d === 1) m++; } return m === 3; });
+      if (mitte == null) return g.h === 3 ? RV : RH;
+    }
+    return FROSCH;
   }
 
   // ---------- Ablauf ----------
   function lauf(S, rec) { return { S, ph: rec ? [] : null, ev: null, q: [], qh: 0, ende: 0, ziel: new Set() }; }
   function ev(R, at, e, d) { if (R.ev) { d = d || {}; d.e = e; d.at = at; R.ev.push(d); } if (at > R.ende) R.ende = at; }
   function phaseAuf(R, p) { if (R.ph) { R.ev = []; R.ph.push({ p, ev: R.ev, d: 0 }); } R.ende = 0; R.S.phase++; }
-  function phaseZu(R) { if (R.ph) R.ph[R.ph.length - 1].d = R.ende; }
+  function phaseZu(R) {
+    const S = R.S;
+    if (S.fest != null) S.punkte = S.fest;
+    // Endlos-Level: Punkte bringen Züge, jeder weitere kostet etwas mehr
+    if (S.el) while (S.punkte >= S.el.naechst) { S.mv++; S.el.n++; S.el.ab = S.el.naechst; S.el.naechst += S.L.endlos.punkte + S.el.n * S.L.endlos.mehr; ev(R, R.ende, 'extrazug', { mv: S.mv, n: S.el.n }); }
+    if (R.ph) { const p = R.ph[R.ph.length - 1]; p.d = R.ende; p.s = S.punkte; }
+  }
 
   function plan(R, at, i, art, w, f) {
     const q = R.q, t = { at, i, art, w, f, fn: null };
@@ -616,7 +645,7 @@
     return li.length ? li[ri(S, li.length)] : -1;
   }
 
-  // Zwei Feuerwerke zusammen. Mitte ist Feld i.
+  // Zwei Feuerwerke zusammen. Mitte ist Feld i. Regel: Jedes Paar vereint beide Wirkungen, meist verstärkt.
   function kombo(R, i, a, b, at) {
     const S = R.S, w = S.w, h = S.h, r = (i / w) | 0, c = i % w;
     if (a.sp > b.sp) { const t = a; a = b; b = t; }
@@ -624,48 +653,62 @@
     S.stat.fw += 2;
     punkte(R, at, i, 200);
     ev(R, at, 'kombo', { i, a: A, b: B, ia: a.id, ib: b.id });
-    const wl = ++S.wid;
+    let wl = ++S.wid;
     const x = (rr, cc, t) => { if (rr >= 0 && cc >= 0 && rr < h && cc < w) plan(R, at + t, rr * w + cc, 'x', wl, -1); };
-    x(r, c, 0);
-    if (B === NOVA || (A === RAD && B === RAD) || (A === KOMET && B === KOMET) || (A === RAD && B === KOMET)) {
-      wirkung(R, i, NOVA, at + 60, {}, 0);
-      wirkung(R, i, NOVA, at + 620, {}, 0);
-    } else if (B === KOMET) {
-      if (rak(A) || A === BOELLER) {
-        ev(R, at, 'boom', { s: KOMET, i, gross: 1 });
-        for (let q = -2; q <= 2; q++) { for (let k = 0; k < w; k++) x(r + q, k, 260 + Math.abs(k - c) * 40); for (let k = 0; k < h; k++) x(k, c + q, 260 + Math.abs(k - r) * 40); }
-      } else wirkung(R, i, FROSCH, at + 60, { last: KOMET, n: 2 }, 0);
-    } else if (B === RAD) {
+    // Kreuz aus Reihen und Spalten, je Seite q0 Felder breiter
+    const kreuz = (q0, t, ms) => { for (let q = -q0; q <= q0; q++) { for (let k = 0; k < w; k++) x(r + q, k, t + Math.abs(k - c) * ms); for (let k = 0; k < h; k++) x(k, c + q, t + Math.abs(k - r) * ms); } };
+    const raketen = (q0) => { const o = q0 ? { gross: 1 } : {}; ev(R, at, 'boom', Object.assign({ s: RH, i }, o)); ev(R, at, 'boom', Object.assign({ s: RV, i }, o)); kreuz(q0, q0 ? 90 : 0, 42); };
+    const grossBoeller = (t) => { ev(R, at + t, 'boom', { s: BOELLER, i, gross: 1 }); for (let q = -4; q <= 4; q++) for (let k = -4; k <= 4; k++) if (Math.abs(q) + Math.abs(k) < 7) x(r + q, c + k, t + 90 + 45 * Math.max(Math.abs(q), Math.abs(k))); };
+    const grossKomet = (q0, t) => { ev(R, at + t, 'boom', { s: KOMET, i, gross: 1 }); kreuz(q0, t + 260, 40); };
+    // Feuerrad mit Partner: Steine der häufigsten Farbe werden selbst zum Partner. Sind es mehr als `viele`, verbrennt der Rest.
+    const verwandle = (art, viele) => {
       const f = haeufigste(S), zi = [];
       for (let j = 0; j < S.z.length; j++) if (f >= 0 && farbe(S, j) === f && S.z[j].it && !S.z[j].cov) zi.push(j);
       ev(R, at, 'boom', { s: RAD, i, f, z: zi });
+      const n = Math.min(viele, zi.length), wer = new Set(); for (let k = 0; k < n; k++) wer.add(zi[Math.floor((k + 0.5) * zi.length / n)]);
+      let nr = 0;
       zi.forEach((j, k) => {
+        if (!wer.has(j)) { plan(R, at + 380 + k * 28, j, 'x', wl, -1); return; }
+        const m = nr++;
         planFn(R, at + 380 + k * 28, (t) => {
           const z = S.z[j];
           if (!z.it || z.it.k !== 0 || z.it.sp) return;
-          const alt = z.it, sp = rak(A) ? (k % 2 ? RV : RH) : A;
+          const alt = z.it, sp = rak(art) ? (m % 2 ? RV : RH) : art;
           zielTreffer(R, t, 'farbe', j, alt.c);
           if (alt.t) { zielTreffer(R, t, alt.t, j); if (alt.t === 'schluessel' && --S.schl === 0) gitterAuf(R, t + 260); }
           z.it = { id: ++S.nid, k: 0, c: -1, sp, t: '', hp: 0, x: 0, neu: S.phase };
           ev(R, t, 'mach', { i: j, id: z.it.id, s: sp, alt: alt.id });
           const it = z.it;
-          planFn(R, at + 760 + zi.length * 28 + k * 60, (t2) => { if (S.z[j].it === it) zuenden(R, j, it, t2, {}); });
+          planFn(R, at + 760 + zi.length * 28 + m * (sp >= KOMET ? 340 : 60), (t2) => { if (S.z[j].it === it) zuenden(R, j, it, t2, {}); });
         });
       });
-    } else if (rak(A) && rak(B)) {
-      ev(R, at, 'boom', { s: RH, i }); ev(R, at, 'boom', { s: RV, i });
-      for (let k = 0; k < w; k++) x(r, k, Math.abs(k - c) * 42);
-      for (let k = 0; k < h; k++) x(k, c, Math.abs(k - r) * 42);
-    } else if (A === FROSCH && B === FROSCH) wirkung(R, i, FROSCH, at, { n: 3 }, 0);
+    };
+    x(r, c, 0);
+    if (B === NOVA) {
+      if (A === NOVA) for (let k = 0; k < 3; k++) wirkung(R, i, NOVA, at + 60 + k * 560, {}, 0);
+      else if (A === RAD) verwandle(NOVA, 3);
+      else if (A === FROSCH) { wirkung(R, i, NOVA, at + 60, {}, 0); wirkung(R, i, FROSCH, at + 620, { last: NOVA }, 0); }
+      else {
+        if (rak(A)) raketen(1); else if (A === BOELLER) grossBoeller(0); else grossKomet(2, 0);
+        const t = A === KOMET ? 640 : 380; wirkung(R, i, NOVA, at + t, {}, 0); wirkung(R, i, NOVA, at + t + 560, {}, 0);
+      }
+    } else if (B === KOMET) {
+      if (A === KOMET) { grossKomet(3, 0); wl = ++S.wid; grossKomet(3, 560); }
+      else if (A === RAD) verwandle(KOMET, 5);
+      else if (A === FROSCH) wirkung(R, i, FROSCH, at + 60, { last: KOMET, n: 2 }, 0);
+      else { if (A === BOELLER) grossBoeller(0); else { ev(R, at, 'boom', { s: RH, i, gross: 1 }); ev(R, at, 'boom', { s: RV, i, gross: 1 }); } grossKomet(2, 0); }
+    } else if (B === RAD) {
+      if (A === RAD) {                                  // zwei Räder holen zwei Farben, dann alles übrige
+        const f1 = haeufigste(S), f2 = haeufigste(S, f1);
+        [f1, f2].forEach((f, k) => { const zi = []; for (let j = 0; j < S.z.length; j++) if (f >= 0 && farbe(S, j) === f) zi.push(j); if (!zi.length) return; ev(R, at + k * 240, 'boom', { s: RAD, i, f, z: zi }); zi.forEach((j, q) => plan(R, at + k * 240 + 380 + q * 28, j, 'x', wl, -1)); });
+        wirkung(R, i, NOVA, at + 700, {}, 0); wirkung(R, i, NOVA, at + 1260, {}, 0);
+      } else verwandle(A, 99);
+    } else if (rak(A) && rak(B)) raketen(0);
+    else if (A === FROSCH && B === FROSCH) wirkung(R, i, FROSCH, at, { n: 3 }, 0);
     else if (A === FROSCH) wirkung(R, i, FROSCH, at, { last: B }, 0);
     else if (B === FROSCH) wirkung(R, i, FROSCH, at, { last: A }, 0);
-    else if (rak(A) && B === BOELLER) {
-      ev(R, at, 'boom', { s: RH, i, gross: 1 }); ev(R, at, 'boom', { s: RV, i, gross: 1 });
-      for (let q = -1; q <= 1; q++) { for (let k = 0; k < w; k++) x(r + q, k, 90 + Math.abs(k - c) * 42); for (let k = 0; k < h; k++) x(k, c + q, 90 + Math.abs(k - r) * 42); }
-    } else {                                            // Böller + Böller
-      ev(R, at, 'boom', { s: BOELLER, i, gross: 1 });
-      for (let q = -4; q <= 4; q++) for (let k = -4; k <= 4; k++) if (Math.abs(q) + Math.abs(k) < 7) x(r + q, c + k, 90 + 45 * Math.max(Math.abs(q), Math.abs(k)));
-    }
+    else if (rak(A) && B === BOELLER) { raketen(1); ev(R, at, 'boom', { s: BOELLER, i }); }
+    else grossBoeller(0);                               // Böller + Böller
   }
 
   // ---------- Schwerkraft ----------
@@ -673,6 +716,7 @@
     const S = R.S, st = S.L._st, w = S.w, n = S.z.length;
     const weg = R.ph ? {} : null, tief = {};
     let tick = 0, bewegt = false;
+    const frisch = S.el ? new Set() : null;
     const frei = (i) => { const z = S.z[i]; return !!z && !z.it; };
     // kommt von oben noch etwas nach?
     const speist = (i) => {
@@ -705,6 +749,7 @@
           if (!wand && it && !zog[it.id] && beweglich(S, u)) { nimm(u, i); continue; }
         } else if (st.quell[i]) {
           const it = neuerStein(S, ziehFarbe(S)); S.z[i].it = it; zog[it.id] = 1; los = true;
+          if (frisch) frisch.add(it.id);
           if (weg) weg[it.id] = { id: it.id, neu: it.c, p: [[tick, -1 - i], [tick + 1, i]] };
           continue;
         }
@@ -727,6 +772,16 @@
       if (!los) break;
       bewegt = true;
     }
+    // Mit nur drei Farben würde die Kettenreaktion nie enden: Je länger sie läuft, desto eher
+    // fällt eine Farbe nach, die gerade nicht zündet.
+    if (frisch && frisch.size) {
+      const dicht = Math.min(0.96, S.L.endlos.dicht + 0.13 * S.kasc);
+      for (let i = 0; i < n; i++) {
+        const it = S.z[i] && S.z[i].it; if (!it || !frisch.has(it.id) || !passtRueckwaerts(S, i, it.c) || rnd(S) >= dicht) continue;
+        const f = mische(S, S.f.slice()).find((c) => !passtRueckwaerts(S, i, c));
+        if (f != null) { it.c = f; if (weg) weg[it.id].neu = f; }
+      }
+    }
     if (bewegt && R.ph) R.ph.push({ p: 'fall', mv: Object.values(weg), t: tick });
     // Glaskugeln, die tief genug gefallen sind
     const bruch = [], ab = [];
@@ -748,16 +803,20 @@
   }
 
   // ---------- Treffer auflösen, bis Ruhe ist ----------
-  function aufloesen(R, von) {
-    const S = R.S;
-    for (let runde = 0; runde < 60; runde++) {
-      const gr = gruppen(S);
-      if (!gr.length && !R.q.length) break;
+  function aufloesen(R, von) { R.von = von; for (let runde = 0; runde < 60 && loese(R); runde++); }
+  // dasselbe mit Halt nach jeder Runde: Hier darf der Spieler reinfunken
+  function* schrittweise(R, von) { R.von = von; R.offen = true; for (let runde = 0; runde < 90 && loese(R); runde++) yield; R.offen = false; }
+  // Eine Runde: Treffer suchen, abbrennen, nachfallen lassen. false, wenn nichts mehr brennt
+  function loese(R) {
+    const S = R.S, von = R.von;
+    {
+      const gr = gruppen(S, von);
+      if (!gr.length && !R.q.length) return false;
       phaseAuf(R, 'hit');
       if (gr.length) { S.kasc++; if (S.kasc > S.stat.kasc) S.stat.kasc = S.kasc; }
       const neuGlut = [];
       for (const g of gr) {
-        const w = ++S.wid, sp = lohn(g);
+        const w = ++S.wid, sp = lohn(g, S.w);
         let platz = -1;
         if (sp) {
           const kann = (i) => { const z = S.z[i]; return !z.cov || DECKEL[z.cov.t].zug; };
@@ -781,7 +840,7 @@
             if (rr >= 0 && cc >= 0 && rr < S.h && cc < S.w) plan(R, 90, rr * S.w + cc, 'n', w, g.c);
           }
         }
-        if (von && runde === 0 && von.some((i) => g.z.includes(i))) neuGlut.push(...g.z);
+        if (von && von.some((i) => g.z.includes(i))) neuGlut.push(...g.z);
       }
       abarbeiten(R);
       const gz = [];
@@ -795,10 +854,11 @@
       ev(R, Math.max(R.ende, gr.length ? 230 : 120), 'ende', {});
       phaseZu(R);
       fallen(R);
-      von = null;
+      R.von = null;
     }
+    return true;
   }
-  const gewonnen = (S) => S.ziele.every((g) => g.r <= 0);
+  const gewonnen = (S) => !S.el && S.ziele.every((g) => g.r <= 0);
 
   // ---------- Rundenende: die Hindernisse sind dran ----------
   function rundenende(R) {
@@ -955,114 +1015,165 @@
     if (gewonnen(S)) S.status = 'sieg';
   }
 
-  /** Ein Zug. m = {a,b} Tausch oder {a} Feuerwerk antippen. Gibt die Phasen für die Anzeige zurück (nur mit rec). */
-  function zug(S, m, rec) {
-    const R = lauf(S, rec);
-    S.zugNr++; S.mv--; S.kasc = 0;
-    let von = [m.a];
+  // Zug ansetzen: tauschen oder antippen. Gibt die Felder zurück, die dabei bewegt wurden
+  function ansetzen(R, m) {
+    const S = R.S;
+    S.zugNr++; S.mv--;
     if (m.b == null) {
       const it = S.z[m.a].it;
       if (R.ph) R.ph.push({ p: 'tipp', a: m.a, id: it.id });
       planFn(R, 0, (t) => zuenden(R, m.a, it, t, {}));
-    } else {
-      const a = m.a, b = m.b, A = S.z[a].it, B = S.z[b].it;
-      S.z[a].it = B; S.z[b].it = A;
-      if (R.ph) R.ph.push({ p: 'tausch', a, b, ia: A.id, ib: B.id });
-      von = [b, a];
-      if (A.sp && B.sp) { planFn(R, 0, (t) => { S.z[a].it = null; S.z[b].it = null; kombo(R, b, A, B, t); }); }
-      else if (A.sp && !imRegen(S, b)) planFn(R, 0, (t) => { if (S.z[b].it === A) zuenden(R, b, A, t, { f: B.k === 0 ? B.c : -1 }); });
-      else if (B.sp && !imRegen(S, a)) planFn(R, 0, (t) => { if (S.z[a].it === B) zuenden(R, a, B, t, { f: A.k === 0 ? A.c : -1 }); });
+      return [m.a];
     }
-    aufloesen(R, von);
-    if (!gewonnen(S)) { rundenende(R); aufloesen(R, null); }
+    const a = m.a, b = m.b, A = S.z[a].it, B = S.z[b].it;
+    S.z[a].it = B; S.z[b].it = A;
+    if (R.ph) R.ph.push({ p: 'tausch', a, b, ia: A.id, ib: B.id });
+    if (A.sp && B.sp) { planFn(R, 0, (t) => { S.z[a].it = null; S.z[b].it = null; kombo(R, b, A, B, t); }); }
+    else if (A.sp && !imRegen(S, b)) planFn(R, 0, (t) => { if (S.z[b].it === A) zuenden(R, b, A, t, { f: B.k === 0 ? B.c : -1 }); });
+    else if (B.sp && !imRegen(S, a)) planFn(R, 0, (t) => { if (S.z[a].it === B) zuenden(R, a, B, t, { f: A.k === 0 ? A.c : -1 }); });
+    return [b, a];
+  }
+  function* zugLauf(R, m) {
+    const S = R.S;
+    S.kasc = 0;
+    yield* schrittweise(R, ansetzen(R, m));
+    if (!gewonnen(S)) { rundenende(R); yield; yield* schrittweise(R, null); }
     abschluss(R);
+  }
+
+  /** Ein Zug. m = {a,b} Tausch oder {a} Feuerwerk antippen. Gibt die Phasen für die Anzeige zurück (nur mit rec). */
+  function zug(S, m, rec) {
+    const R = lauf(S, rec);
+    for (const _ of zugLauf(R, m)) { /* ohne Halt durchspielen */ }
     return R.ph;
   }
 
+  /* Derselbe Zug zum Mitspielen: weiter() liefert die Phasen bis zum nächsten Halt, am Ende null.
+     Bei jedem Halt darf der Spieler mit funke(m) einen weiteren Zug einwerfen. Er kostet einen Zug, führt aber
+     die Kettenreaktion samt Punktefaktor weiter, und die Hindernisse kommen für beide Züge nur einmal dran. */
+  function ablauf(S, m) {
+    const R = lauf(S, true), g = m.wz ? werkzeugLauf(R, m.wz, m.o || {}) : zugLauf(R, m);
+    let aus = false; R.funken = 0;
+    return {
+      weiter() { if (aus) return null; aus = !!g.next().done; const ph = R.ph; R.ph = []; R.ev = null; return ph; },
+      darf: (z) => !aus && !!R.offen && S.mv > 0 && !gewonnen(S) && erlaubt(S, z),
+      funke(z) {
+        const n = ++R.funken; S.punkte += 100 * n;
+        R.ph.push({ p: 'funkt', n, i: z.b == null ? z.a : z.b, s: S.punkte, mv: S.mv - 1 });
+        R.von = ansetzen(R, z);
+      },
+    };
+  }
+
   // ---------- Werkzeuge (kosten keinen Zug) ----------
+  // Reihenfolge, in der zwei kombinierte Werkzeuge wirken: erst Vorbereitendes, dann Feuer
+  const FOLGE = ['zange', 'blasebalg', 'sanduhr', 'schirm', 'farbpulver', 'brennglas', 'spiegelkugel'];
+  const rangWz = (id) => { const k = FOLGE.indexOf(id); return k < 0 ? 99 : k; };
+  /* o: { i } Feld, { i, j } Tausch, { pfad } Zündschnur, { mit } zweites Werkzeug.
+     Kombiniert wirken beide Werkzeuge am selben Ort. Mit der Zange liegt er dort, wo der gezogene Stein landet,
+     mit der Zündschnur an ihrem Ende. Die Spiegelkugel lässt das andere Werkzeug zweimal wirken. */
   function werkzeug(S, id, o, rec) {
-    const R = lauf(S, rec), w = S.w, h = S.h, n = S.z.length;
-    o = o || {};
+    const R = lauf(S, rec);
+    for (const _ of werkzeugLauf(R, id, o || {})) { /* ohne Halt durchspielen */ }
+    return R.ph;
+  }
+  function* werkzeugLauf(R, id, o) {
+    const S = R.S, w = S.w;
     S.kasc = 0;
-    const i = o.i, r = i == null ? 0 : (i / w) | 0, c = i == null ? 0 : i % w, wl = ++S.wid;
-    const x = (rr, cc, t) => { if (rr >= 0 && cc >= 0 && rr < h && cc < w && S.z[rr * w + cc]) plan(R, t, rr * w + cc, 'x', wl, -1); };
-    let sofort = null;
+    const ids = (o.mit ? [id, o.mit] : [id]).sort((a, b) => rangWz(a) - rangWz(b)), kombi = ids.length > 1;
+    let ziel = o.i, von = null;
+    if (ids.includes('zange')) {
+      const A = S.z[o.i].it, B = S.z[o.j].it;
+      S.z[o.i].it = B; S.z[o.j].it = A;
+      if (R.ph) R.ph.push({ p: 'tausch', a: o.i, b: o.j, ia: A.id, ib: B.id });
+      ziel = o.j; von = [o.j, o.i];
+    }
+    if (ids.includes('blasebalg')) mischen(R);
+    if (o.pfad) ziel = o.pfad[o.pfad.length - 1];
+    const rest = ids.filter((q) => q !== 'zange' && q !== 'blasebalg');
+    if (rest.length) {
+      phaseAuf(R, 'hit');
+      let t = 0;
+      for (const q of rest) {
+        ev(R, t, 'werkzeug', { w: q, i: ziel == null ? -1 : ziel, pfad: o.pfad });
+        wirke(R, q, ziel, t, o.pfad, kombi);
+        if (kombi && ids.includes('spiegelkugel') && q !== 'spiegelkugel') {
+          const sp = (k) => { if (k == null) return null; const m = ((k / w) | 0) * w + w - 1 - k % w; return S.z[m] ? m : k; };
+          ev(R, t + 260, 'werkzeug', { w: q, i: ziel == null ? -1 : sp(ziel), pfad: o.pfad && o.pfad.map(sp) });
+          wirke(R, q, sp(ziel), t + 260, o.pfad && o.pfad.map(sp), kombi);
+        }
+        t += q === 'farbpulver' ? 420 : q === 'spiegelkugel' ? 500 : o.pfad && q === 'zuendschnur' ? 100 + o.pfad.length * 90 : 280;
+      }
+      abarbeiten(R);
+      ev(R, Math.max(R.ende, 160), 'ende', {});
+      phaseZu(R);
+      fallen(R);
+      if (!von) { R.von = null; R.offen = true; yield; von = R.von; }
+    }
+    yield* schrittweise(R, von);
+    // Hat der Spieler reingefunkt, war das ein echter Zug: Dann sind auch die Hindernisse dran
+    if (R.funken && !gewonnen(S)) { rundenende(R); yield; yield* schrittweise(R, null); }
+    if (R.funken) { abschluss(R); return; }
+    if (gewonnen(S)) S.status = 'sieg'; else { S.status = 'spiel'; spielbar(R); if (gewonnen(S)) S.status = 'sieg'; }
+  }
+  // Wirkung eines Werkzeugs ab Zeit t0 innerhalb der offenen Phase
+  function wirke(R, id, i, t0, pfad, kombi) {
+    const S = R.S, w = S.w, h = S.h, n = S.z.length, r = i == null ? 0 : (i / w) | 0, c = i == null ? 0 : i % w, wl = ++S.wid;
+    const x = (rr, cc, t) => { if (rr >= 0 && cc >= 0 && rr < h && cc < w && S.z[rr * w + cc]) plan(R, t0 + t, rr * w + cc, 'x', wl, -1); };
+    const quadrat = (fn) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const rr = r + a, cc = c + b, q = rr * w + cc; if (rr >= 0 && cc >= 0 && rr < h && cc < w && S.z[q]) fn(q, Math.abs(a) + Math.abs(b)); } };
+    const farbeHier = () => { const f = i == null ? -1 : farbe(S, i); if (f >= 0) return f; for (const q of pfad || []) if (farbe(S, q) >= 0) return farbe(S, q); return haeufigste(S); };
     switch (id) {
       case 'zuendholz': x(r, c, 260); break;
-      case 'zange': {
-        const A = S.z[o.i].it, B = S.z[o.j].it;
-        S.z[o.i].it = B; S.z[o.j].it = A;
-        if (R.ph) R.ph.push({ p: 'tausch', a: o.i, b: o.j, ia: A.id, ib: B.id });
-        break;
-      }
-      case 'zuendschnur': o.pfad.forEach((q, k) => plan(R, 120 + k * 90, q, 'x', wl, -1)); break;
-      case 'wunderkerze': for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) x(r + a, c + b, 200 + 60 * (Math.abs(a) + Math.abs(b))); break;
-      case 'blasebalg': mischen(R); break;
+      case 'zuendschnur': pfad.forEach((q, k) => plan(R, t0 + 120 + k * 90, q, 'x', wl, -1)); break;
+      case 'wunderkerze': quadrat((q, d) => plan(R, t0 + 200 + 60 * d, q, 'x', wl, -1)); break;
       case 'farbpulver': {
-        const f = S.z[i].it.c; sofort = () => {
-          for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-            const rr = r + a, cc = c + b, q = rr * w + cc;
-            if (rr < 0 || cc < 0 || rr >= h || cc >= w || !S.z[q]) continue;
-            const t = S.z[q].it;
-            if (t && t.k === 0 && !t.sp && farbe(S, q) >= 0 && t.c !== f) { t.c = f; ev(R, 120 + 50 * (Math.abs(a) + Math.abs(b)), 'farbe', { i: q, id: t.id, c: f }); }
-          }
-          ev(R, 420, 'ende', {});
-        }; break;
+        const f = farbeHier();
+        quadrat((q, d) => { const t = S.z[q].it; if (t && t.k === 0 && !t.sp && farbe(S, q) >= 0 && t.c !== f) { t.c = f; ev(R, t0 + 120 + 50 * d, 'farbe', { i: q, id: t.id, c: f }); } });
+        ev(R, t0 + 420, 'ende', {}); break;
       }
-      case 'brennglas': sofort = () => {
+      case 'brennglas': {
+        // allein glüht es für die nächsten Züge, mit einem zweiten Werkzeug zündet die Glut sofort
         const li = [];
-        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-          const rr = r + a, cc = c + b, q = rr * w + cc;
-          if (rr < 0 || cc < 0 || rr >= h || cc >= w || !S.z[q] || imRegen(S, q)) continue;
-          S.z[q].gl = Math.max(S.glut, 5); S.z[q].gb = S.zugNr; li.push(q);
-        }
-        ev(R, 200, 'glut', { z: li, n: 5 }); ev(R, 420, 'ende', {});
-      }; break;
+        quadrat((q) => { if (imRegen(S, q)) return; S.z[q].gl = Math.max(S.glut, 5); S.z[q].gb = kombi ? S.zugNr - 1 : S.zugNr; li.push(q); });
+        ev(R, t0 + 200, 'glut', { z: li, n: 5 }); ev(R, t0 + 420, 'ende', {}); break;
+      }
       case 'kreuzfeuer': for (let k = -9; k <= 9; k++) { x(r + k, c + k, 100 + Math.abs(k) * 45); x(r + k, c - k, 100 + Math.abs(k) * 45); } break;
-      case 'bengal': { const f = S.z[i].it.c; let k = 0; for (let q = 0; q < n; q++) if (farbe(S, q) === f) plan(R, 160 + 26 * k++, q, 'x', wl, -1); break; }
+      case 'bengal': { const f = farbeHier(); let k = 0; for (let q = 0; q < n; q++) if (farbe(S, q) === f) plan(R, t0 + 160 + 26 * k++, q, 'x', wl, -1); break; }
       case 'fontaene': for (let k = h - 1; k >= 0; k--) for (let b = -1; b <= 1; b++) if (b === 0 || k > h - 4) x(k, c + b, 80 + (h - 1 - k) * 50); break;
       case 'lava': for (let k = 0; k < w; k++) { let m = 0; for (let q = h - 1; q >= 0 && m < 2; q--) if (S.z[q * w + k]) { x(q, k, 100 + k * 50 + m * 60); m++; } } break;
-      case 'sanduhr': S.mv += 5; sofort = () => { ev(R, 0, 'zuege', { mv: S.mv }); ev(R, 300, 'ende', {}); }; break;
-      case 'funkenregen': for (let k = 0; k < 6; k++) planFn(R, 80 + k * 130, (t) => {
+      case 'sanduhr': S.mv += 5; ev(R, t0, 'zuege', { mv: S.mv }); ev(R, t0 + 300, 'ende', {}); break;
+      case 'funkenregen': for (let k = 0; k < 6; k++) planFn(R, t0 + 80 + k * 130, (t) => {
         const q = zielfeld(S, R.ziel, -1); if (q < 0) return; R.ziel.add(q);
         ev(R, t, 'funke', { j: q }); plan(R, t + 260, q, 'x', ++S.wid, -1);
       }); break;
-      case 'spiegelkugel': sofort = () => {
+      case 'spiegelkugel': {
         const fw = []; for (let q = 0; q < n; q++) if (S.z[q] && S.z[q].it && S.z[q].it.sp) fw.push([q, S.z[q].it.sp]);
         if (!fw.length) fw.push([-1, RH], [-1, BOELLER]);
-        fw.slice(0, 8).forEach(([q, sp], k) => zaubere(R, sp, 150 + k * 90, q));
-        ev(R, 700, 'ende', {});
-      }; break;
-      case 'tauwetter': for (let q = 0; q < n; q++) if (S.z[q] && S.z[q].cov) plan(R, 120 + ((q / w) | 0) * 60, q, 'x', wl, -1); break;
-      case 'presslufthammer': for (let q = 0; q < n; q++) { const t = S.z[q] && S.z[q].it; if (t && (t.k === 2 || t.t === 'kohle' || t.t === 'kugel') && t.t !== 'maulwurf') plan(R, 120 + (q % w) * 55, q, 'x', wl, -1); } break;
-      case 'schirm': S.schirm += 4; sofort = () => { ev(R, 0, 'schirm', { n: S.schirm }); ev(R, 300, 'ende', {}); }; break;
+        fw.slice(0, 8).forEach(([q, sp], k) => zaubere(R, sp, t0 + 150 + k * 90, q));
+        ev(R, t0 + 700, 'ende', {}); break;
+      }
+      case 'tauwetter': for (let q = 0; q < n; q++) if (S.z[q] && S.z[q].cov) plan(R, t0 + 120 + ((q / w) | 0) * 60, q, 'x', wl, -1); break;
+      case 'presslufthammer': for (let q = 0; q < n; q++) { const t = S.z[q] && S.z[q].it; if (t && (t.k === 2 || t.t === 'kohle' || t.t === 'kugel') && t.t !== 'maulwurf') plan(R, t0 + 120 + (q % w) * 55, q, 'x', wl, -1); } break;
+      case 'schirm': S.schirm += 4; ev(R, t0, 'schirm', { n: S.schirm }); ev(R, t0 + 300, 'ende', {}); break;
+      // Im Endlos-Level gekauft: Das Feuerwerk liegt danach auf dem angetippten Stein
+      case 'rakete': case 'frosch': case 'boeller': case 'rad': case 'komet': case 'nova': {
+        const it = S.z[i].it; it.sp = { rakete: ri(S, 2) ? RH : RV, frosch: FROSCH, boeller: BOELLER, rad: RAD, komet: KOMET, nova: NOVA }[id]; it.c = -1; it.neu = S.phase;
+        ev(R, t0 + 60, 'wandel', { i, id: it.id, s: it.sp, von: -2 }); ev(R, t0 + 620, 'ende', {}); break;
+      }
       // Starthilfen
-      case 'raketenstart': sofort = () => { [RH, RV, RH].forEach((s, k) => zaubere(R, s, 100 + k * 160, -1)); ev(R, 600, 'ende', {}); }; break;
-      case 'boellerstart': sofort = () => { [BOELLER, BOELLER].forEach((s, k) => zaubere(R, s, 100 + k * 160, -1)); ev(R, 500, 'ende', {}); }; break;
-      case 'radstart': sofort = () => { zaubere(R, RAD, 100, -1); ev(R, 400, 'ende', {}); }; break;
-      case 'extraholz': S.mv += 3; sofort = () => { ev(R, 0, 'zuege', { mv: S.mv }); }; break;
+      case 'raketenstart': [RH, RV, RH].forEach((s, k) => zaubere(R, s, t0 + 100 + k * 160, -1)); ev(R, t0 + 600, 'ende', {}); break;
+      case 'boellerstart': [BOELLER, BOELLER].forEach((s, k) => zaubere(R, s, t0 + 100 + k * 160, -1)); ev(R, t0 + 500, 'ende', {}); break;
+      case 'radstart': zaubere(R, RAD, t0 + 100, -1); ev(R, t0 + 400, 'ende', {}); break;
+      case 'extraholz': S.mv += 3; ev(R, t0, 'zuege', { mv: S.mv }); break;
       case 'dauerglut': S.glut = 6; break;
       case 'farbfilter': {
         const zf = S.ziele.filter((g) => g.t === 'farbe').map((g) => g.c), sf = [];
         for (const z of S.z) if (z && z.it && z.it.t === 'siegel') sf.push(z.it.c);
         const k = S.f.filter((f) => !zf.includes(f) && !sf.includes(f));
         S.filter = { c: (k.length ? k : S.f)[ri(S, (k.length ? k : S.f).length)], bis: S.zugNr + 12 };
-        sofort = () => { ev(R, 0, 'filter', { c: S.filter.c }); };
-        break;
+        ev(R, t0, 'filter', { c: S.filter.c }); break;
       }
     }
-    if (sofort || R.q.length) {
-      phaseAuf(R, 'hit');
-      ev(R, 0, 'werkzeug', { w: id, i: i == null ? -1 : i, j: o.j, pfad: o.pfad });
-      if (sofort) sofort();
-      abarbeiten(R);
-      ev(R, Math.max(R.ende, 160), 'ende', {});
-      phaseZu(R);
-      fallen(R);
-    }
-    aufloesen(R, null);
-    if (gewonnen(S)) S.status = 'sieg'; else { S.status = 'spiel'; spielbar(R); if (gewonnen(S)) S.status = 'sieg'; }
-    return R.ph;
   }
   // verwandelt einen gewöhnlichen Stein in Feuerwerk
   function zaubere(R, sp, at, von) {
@@ -1074,16 +1185,20 @@
     ev(R, at, 'wandel', { i: q, id: it.id, s: sp, von });
   }
 
-  // Abschlussfeuerwerk: übrige Züge werden zu Raketen (nur Schau und Punkte)
+  const SCHLUSS = 18;      // so viele übrige Züge zünden höchstens im Abschlussfeuerwerk
+  const RESTPUNKTE = 500, FWPUNKTE = 200;
+  // Abschlussfeuerwerk: übrige Züge werden zu Raketen (nur Schau).
+  // Punkte gibt es fest: je übrigen Zug und je Feuerwerk, das beim Sieg noch auf dem Brett liegt. Der Zufall zählt nicht mit.
   function finale(S, rec) {
     const R = lauf(S, rec);
-    S.ziele = [];
+    S.ziele = []; S.fest = S.punkte;
     for (let k = 0; k < 6; k++) {
       const m = Math.min(S.mv, 6);
       const da = []; for (let q = 0; q < S.z.length; q++) if (S.z[q] && S.z[q].it && S.z[q].it.sp && !S.z[q].cov) da.push(q);
       if (!m && !da.length) break;
+      if (!k) S.fest += FWPUNKTE * da.length;
       phaseAuf(R, 'hit');
-      for (let j = 0; j < m; j++) { zaubere(R, [RH, RV, BOELLER][ri(S, 3)], j * 90, -2); S.mv--; ev(R, j * 90, 'restzug', { mv: S.mv }); }
+      for (let j = 0; j < m; j++) { zaubere(R, [RH, RV, BOELLER][ri(S, 3)], j * 90, -2); S.mv--; S.fest += RESTPUNKTE; ev(R, j * 90, 'restzug', { mv: S.mv, s: S.fest }); }
       ev(R, m * 90 + 260, 'ende', {}); phaseZu(R);
       phaseAuf(R, 'hit');
       let q2 = 0;
@@ -1092,6 +1207,7 @@
       fallen(R);
       aufloesen(R, null);
     }
+    S.punkte = S.fest;
     return R.ph;
   }
 
@@ -1111,5 +1227,5 @@
     return o;
   };
 
-  M.Kern = { SP, DECKEL, GLUT, ZEI, neu, klon, zug, werkzeug, finale, zuege, erlaubt, greifbar, beweglich, farbe, gruppen, gewonnen, statik, packe, entpacke, imRegen, nachbarn, wandZwischen, zielfeld, rnd, ri };
+  M.Kern = { SP, SCHLUSS, DECKEL, GLUT, ZEI, neu, klon, zug, ablauf, werkzeug, finale, zuege, erlaubt, greifbar, beweglich, farbe, gruppen, lohn, gewonnen, statik, packe, entpacke, imRegen, nachbarn, wandZwischen, zielfeld, rnd, ri };
 })(typeof self !== 'undefined' ? self : this);

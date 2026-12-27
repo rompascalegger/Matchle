@@ -302,32 +302,34 @@ const KAPPE = 52, PATZER = 0.4;
 
 function baue(nr) {
   const p = (nr - 1) % 10, PROBEN = 40;
-  let kraft = 1, bestes = null;
-  for (let v = 0; v < 90; v++) {
+  let kraft = 1, bestes = null; const woran = {}, zaehl = (g) => { woran[g] = (woran[g] || 0) + 1; };
+  for (let v = 0; v < 130; v++) {
     const L = entwurf(nr, v, kraft);
-    if (L.schlecht || !L.ziele.length) continue;
+    if (L.schlecht || !L.ziele.length) { zaehl('Entwurf'); kraft = Math.max(0.35, kraft * 0.96); continue; }
     const sp = [];
     let niete = 0;
     for (let k = 0; k < PROBEN; k++) {
       const seed = nr * 1009 + k * 9176 + 1;
       const e = B.partie(L, seed, KAPPE, { patzer: PATZER });
-      if (e.ok) sp.push({ seed, n: e.n, ms: e.ms, w: L.w }); else if (++niete > 4) break;
+      if (e.ok) sp.push({ seed, n: e.n, ms: e.ms, w: L.w, S: e.S }); else if (++niete > 4) break;
     }
-    if (niete > 4) { kraft = Math.max(0.35, kraft * 0.88); continue; }
+    if (niete > 4) { zaehl('zu schwer'); kraft = Math.max(0.35, kraft * 0.88); continue; }
     sp.sort((a, b) => a.n - b.n);
     const med = sp[sp.length >> 1].n;
-    if (med > BIS[p]) { kraft = Math.max(0.35, kraft * 0.9); continue; }
+    if (med > BIS[p]) { zaehl('zu lang'); kraft = Math.max(0.35, kraft * 0.9); continue; }
     // findet sich lange nichts, darf es auch etwas kürzer sein
-    const min = (nr <= 3 ? 3 + nr : nr <= 10 ? Math.min(10, VON[p]) : VON[p]) - Math.floor(v / 18);
-    if (med < min) { kraft = Math.min(5, kraft * 1.12); continue; }
+    const min = (nr <= 3 ? 3 + nr : nr <= 10 ? Math.min(10, VON[p]) : VON[p]) - Math.floor(v / 12) - Math.max(0, Math.floor((v - 50) / 5));
+    if (med < min) { zaehl('zu kurz'); kraft = Math.min(5, kraft * 1.12); continue; }
     // Zugzahl aus der Verteilung, dazu etwas Luft für Menschen
     const q = sp[Math.min(sp.length - 1, Math.ceil(ANTEIL[p] * PROBEN) - 1)].n;
-    if (q > 41) { kraft = Math.max(0.35, kraft * 0.93); continue; }
+    if (q > 41) { zaehl('Streuung'); kraft = Math.max(0.35, kraft * 0.93); continue; }
     const luft = nr <= 10 ? 5 : p === 0 ? 4 : p === 9 || p === 7 ? 1 : 2;
     L.zg = Math.max(8, q + luft);
-    const b30 = sp[Math.floor(sp.length * 0.3)].n, b60 = sp[Math.floor(sp.length * 0.6)].n;
-    L.st = [Math.max(1, L.zg - b60), Math.max(2, L.zg - b30)];
-    if (L.st[1] <= L.st[0]) L.st[1] = L.st[0] + 1;
+    // Punkte für Bronze, Silber und Gold: Was erreichen gewonnene Partien samt Abschlussfeuerwerk?
+    const pk = sp.filter((s) => s.n <= L.zg).map((s) => { const T = K.klon(s.S); T.mv = Math.min(L.zg - s.n, K.SCHLUSS); K.finale(T, false); return T.punkte; }).sort((x, y) => x - y);
+    const rund = (x) => { const s = x < 2000 ? 50 : x < 10000 ? 100 : 500; return Math.max(s, Math.round(x / s) * s); };
+    L.st = [0.28, 0.6, 0.88].map((a) => rund(pk[Math.min(pk.length - 1, Math.floor(pk.length * a))]));
+    for (let k = 1; k < 3; k++) if (L.st[k] < L.st[k - 1] * 1.12) L.st[k] = rund(L.st[k - 1] * 1.15);
     // fünf Startwerte mit belegter Lösung, die noch mindestens einen Zug übrig lässt
     const lo = [];
     const nimm = (s) => {
@@ -341,11 +343,12 @@ function baue(nr) {
     for (const a of [0.72, 0.6, 0.48, 0.36, 0.2]) { let i = Math.floor(gut.length * a); while (dran.has(i) && i > 0) i--; if (gut[i] && !dran.has(i)) { dran.add(i); nimm(gut[i]); } }
     for (let i = gut.length >> 1; i >= 0 && lo.length < 5; i--) if (!dran.has(i)) { dran.add(i); nimm(gut[i]); }
     for (let k = 0; lo.length < 5 && k < 60; k++) { const seed = nr * 1013 + k * 7331 + 400001; const e = B.partie(L, seed, L.zg - 1, { patzer: PATZER }); if (e.ok) nimm({ seed, n: e.n, ms: e.ms }); }
-    if (lo.length < 5) { kraft *= 0.93; continue; }
+    if (lo.length < 5) { zaehl('Lösungen'); kraft *= 0.93; continue; }
     L.lo = lo;
     bestes = { L, med, quote: sp.filter((s) => s.n <= L.zg).length / PROBEN, versuche: v + 1, kraft };
     break;
   }
+  if (!bestes) throw new Error('kein Entwurf gefunden: ' + JSON.stringify(woran));
   return bestes;
 }
 

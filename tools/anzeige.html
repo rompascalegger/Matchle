@@ -3,7 +3,7 @@
 <style>body{font:15px/1.5 system-ui;margin:16px;background:#222;color:#eee}#platz{position:fixed;right:10px;top:10px;width:560px;height:640px}#buehne{position:fixed;inset:0;pointer-events:none}pre{white-space:pre-wrap;max-width:620px}</style>
 <h1>Anzeigetest</h1><p id="st">…</p><pre id="aus"></pre>
 <div id="platz"></div><div id="holz" style="position:fixed;right:10px;bottom:10px;width:400px;height:50px"></div><canvas id="buehne"></canvas>
-<script src="../js/texte.js"></script><script src="../js/level-daten.js"></script><script src="../js/kern.js"></script><script src="../js/bot.js"></script><script src="../js/zeichnen.js"></script><script src="../js/ton.js"></script><script src="../js/effekte.js"></script><script src="../js/brett.js"></script>
+<script src="../js/texte.js"></script><script src="../js/level-daten.js"></script><script src="../js/kern.js"></script><script src="../js/bot.js"></script><script src="../js/zeichnen.js"></script><script src="../js/orchester.js"></script><script src="../js/ton.js"></script><script src="../js/effekte.js"></script><script src="../js/brett.js"></script>
 <script>
 // Spielt jedes Level mit Zufallszügen und Werkzeugen durch die echte Anzeige, mit schneller Uhr,
 // und vergleicht nach jedem Zug Bild und Regelkern.
@@ -11,21 +11,30 @@ const { Kern: K, Brett: V, LEVEL, POWERUPS, Effekte: E } = Matchle, D = document
 const q = new URLSearchParams(location.search), von = +(q.get('von') || 1), bis = +(q.get('bis') || 300), Z = +(q.get('zuege') || 14);
 V.init(D.getElementById('buehne'), D.getElementById('platz')); V._test.halt(); const abw = V._test.an(), st = D.getElementById('st'), fehler = [];
 window.addEventListener('error', (e) => fehler.push(e.message)); window.addEventListener('unhandledrejection', (e) => fehler.push(String(e.reason && e.reason.stack || e.reason)));
-async function vor(p) { let ok = false, n = 0; p.then(() => { ok = true; }, (e) => { ok = true; fehler.push(String(e.stack)); }); while (!ok) { V._test.takt(0.03); if (++n % 24 === 0) V._test.male(); for (let k = 0; k < 6; k++) await null; if (n > 4000) { fehler.push('hängt'); break; } } return n; }
+async function vor(p, dabei) { let ok = false, n = 0; p.then(() => { ok = true; }, (e) => { ok = true; fehler.push(String(e.stack)); }); while (!ok) { V._test.takt(0.03); if (dabei) dabei(n); if (++n % 24 === 0) V._test.male(); for (let k = 0; k < 6; k++) await null; if (n > 4000) { fehler.push('hängt'); break; } } return n; }
 (async () => {
   const tools = POWERUPS.filter((p) => p.art !== 'fw' && p.id !== 'feder'), boom = {}; let zuege = 0, dauer = 0; const t0 = Date.now();
   for (let nr = von; nr <= bis; nr++) {
-    const L = LEVEL[nr - 1], S = K.neu(L, nr * 77 + 5, {}), r = { r: nr * 3 }; V.lade(S); V.setzeHolz({ a: 1, ziel: 1, lebt: true, zg: 9, marken: [0.3, 0.1] }); await vor(V.regne());
+    const L = LEVEL[nr - 1], S = K.neu(L, nr * 77 + 5, {}), r = { r: nr * 3 }; V.lade(S); V.setzeHolz({ a: 1, ziel: 1, lebt: true, zg: 9, voll: 20 }); await vor(V.regne());
     for (let k = 0; k < Z && S.status === 'spiel'; k++) {
-      let ph; const fw = []; for (let i = 0; i < S.z.length; i++) if (S.z[i] && S.z[i].it && S.z[i].it.sp) fw.push(i);
-      if (k % 5 === 4) { const p = tools[(nr + k) % tools.length], fe = []; for (let i = 0; i < S.z.length; i++) if (K.farbe(S, i) >= 0 && K.greifbar(S, i)) fe.push(i); const i = fe[K.ri(r, fe.length)], o = { i }; if (p.wahl === 'paar') { const a = fe.find((x) => x % S.w < S.w - 1 && fe.includes(x + 1) && !K.wandZwischen(S, x, x + 1)); if (a == null) continue; o.i = a; o.j = a + 1; } if (p.wahl === 'pfad') o.pfad = fe.slice(0, 5); if (i == null) continue; boom[p.id] = 1; ph = K.werkzeug(S, p.id, o, true); }
-      else { const zs = K.zuege(S), mitFw = zs.filter((m) => fw.includes(m.a) || fw.includes(m.b)), doppelt = zs.filter((m) => m.b != null && fw.includes(m.a) && fw.includes(m.b)), li = doppelt.length ? doppelt : mitFw.length && k % 2 ? mitFw : zs; ph = K.zug(S, li[K.ri(r, li.length)], true); }
-      ph.forEach((p) => (p.ev || []).forEach((e) => { boom[e.e] = (boom[e.e] || 0) + 1; if (e.e === 'boom') boom['boom' + e.s] = 1; if (e.e === 'kombo') boom[`k${e.a}-${e.b}`] = 1; }));
-      dauer += await vor(V.spiele(ph)); zuege++;
+      let m; const fw = []; for (let i = 0; i < S.z.length; i++) if (S.z[i] && S.z[i].it && S.z[i].it.sp) fw.push(i);
+      if (k % 5 === 4) {
+        const p = tools[(nr + k) % tools.length], q = tools[(nr * 3 + k * 5 + 1) % tools.length], fe = []; for (let i = 0; i < S.z.length; i++) if (K.farbe(S, i) >= 0 && K.greifbar(S, i)) fe.push(i); const i = fe[K.ri(r, fe.length)], o = { i };
+        if (nr % 2 && p !== q && p.art === 'wz' && q.art === 'wz' && !(p.wahl === 'paar' && q.wahl === 'pfad') && !(p.wahl === 'pfad' && q.wahl === 'paar')) { o.mit = q.id; boom.werkzeugpaar = (boom.werkzeugpaar || 0) + 1; }
+        const arten = [p.wahl, o.mit && q.wahl]; if (arten.includes('paar')) { const a = fe.find((x) => x % S.w < S.w - 1 && fe.includes(x + 1) && !K.wandZwischen(S, x, x + 1)); if (a == null) continue; o.i = a; o.j = a + 1; } if (arten.includes('pfad')) o.pfad = fe.slice(0, 5); if (i == null) continue; boom[p.id] = 1; m = { wz: p.id, o };
+      } else { const zs = K.zuege(S), mitFw = zs.filter((z) => fw.includes(z.a) || fw.includes(z.b)), doppelt = zs.filter((z) => z.b != null && fw.includes(z.a) && fw.includes(z.b)), li = doppelt.length ? doppelt : mitFw.length && k % 2 ? mitFw : zs; m = li[K.ri(r, li.length)]; }
+      const a = K.ablauf(S, m), roh = a.weiter, ph = []; a.weiter = () => { const p = roh(); if (p) ph.push(...p); return p; };
+      // jeden zweiten Zug während der Kettenreaktion reinfunken
+      const funke = k % 2 ? null : (n) => { if (n % 9 === 5) { const zs = K.zuege(S); if (zs.length) V._test.vormerken(zs[K.ri(r, zs.length)]); } };
+      dauer += await vor(V.spieleAblauf(a), funke); V.holPuffer(); zuege++;
+      ph.forEach((p) => { if (p.p === 'funkt') boom.funkt = (boom.funkt || 0) + 1; (p.ev || []).forEach((e) => { boom[e.e] = (boom[e.e] || 0) + 1; if (e.e === 'boom') boom['boom' + e.s] = 1; if (e.e === 'kombo') boom[`k${e.a}-${e.b}`] = 1; }); });
     }
     if (S.status === 'sieg') { S.mv = 4; await vor(V.spiele(K.finale(S, true))); }
     st.textContent = `Level ${nr}, ${zuege} Züge, Abweichungen: ${abw.length}, Fehler: ${fehler.length}`; if (nr % 3 === 0) await new Promise((r2) => setTimeout(r2));
   }
+  // Endlos-Level: 25 Züge samt gekauftem Feuerwerk
+  { const S = K.neu(Object.assign({}, Matchle.ENDLOS, { f: [0, 2, 4] }), 99, {}); V.lade(S); await vor(V.regne()); const r = { r: 5 };
+    for (let k = 0; k < 25 && S.status === 'spiel'; k++) { const zs = K.zuege(S), kauf = Matchle.ENDLOS.laden[k % Matchle.ENDLOS.laden.length][0], i = [...S.z.keys()].filter((q) => K.farbe(S, q) >= 0)[K.ri(r, 40)]; await vor(V.spieleAblauf(K.ablauf(S, k % 2 && i != null ? { wz: kauf, o: { i } } : zs[K.ri(r, zs.length)]))); zuege++; } }
   // jedes Feuerwerk einzeln und mit jedem anderen, auf Brettern mit allen Hindernissen
   let paare = 0;
   for (let a = 1; a <= 7; a++) for (let b = 0; b <= 7; b++) for (const nr of [3, 47, 96, 128, 175, 218, 245, 268, 288, 299]) {

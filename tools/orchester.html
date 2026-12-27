@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><title>Matchle – Orchesterprobe</title>
+<style>body{font:16px/1.5 system-ui;margin:20px;background:#1c1238;color:#fbeed3;max-width:900px}button{font:inherit;margin:3px;padding:6px 12px}pre{white-space:pre-wrap}</style>
+<h1>Orchesterprobe</h1><p id="st">Instrumente werden gebaut …</p>
+<h2>Stücke</h2><div id="stuecke"></div><p>Satz: <input id="satz" type="range" min="0" max="1" step="0.05" value="0.3"> <label><input id="knapp" type="checkbox"> fast abgebrannt</label> <button id="halt">Halt</button></p>
+<h2>Instrumente</h2><div id="instr"></div><h2>Messung</h2><button id="messen">Alles messen</button><pre id="aus"></pre>
+<script src="../js/orchester.js"></script>
+<script>
+const O = Matchle.Orchester, D = document, $ = (i) => D.getElementById(i); let ac, H, KA;
+const t0 = performance.now(); O.lade().then(() => { window.BAUZEIT = Math.round(performance.now() - t0); const mb = Object.values(O.KLANG).flat().reduce((s, k) => s + k.d.byteLength, 0) / 1048576; $('st').textContent = `Fertig nach ${BAUZEIT} ms, ${Object.values(O.KLANG).flat().length} Klänge, ${mb.toFixed(1)} MB`; });
+function an() { if (ac) return; ac = new AudioContext(); const k = ac.createDynamicsCompressor(); k.threshold.value = -14; k.ratio.value = 4; k.connect(ac.destination); H = O.baue(ac, k); KA = O.kapelle(H); KA.los(); }
+for (const n in O.STUECKE) { const b = D.createElement('button'); b.textContent = O.STUECKE[n].titel; b.onclick = () => { an(); KA.stopp(200); setTimeout(() => { KA.setze(n); stufe(); }, 300); }; $('stuecke').append(b); }
+const stufe = () => KA && KA.spannung({ fort: +$('satz').value * 2, knapp: $('knapp').checked }); $('satz').oninput = $('knapp').onchange = stufe; $('halt').onclick = () => KA && KA.stopp(400);
+for (const n in O.PLATZ) { const b = D.createElement('button'); b.textContent = n; b.onclick = () => { an(); const li = O.KLANG[O.PLATZ[n][6] || n]; [0, 1, 2, 3].forEach((q) => H.note(n, li.length > 1 ? li[Math.min(li.length - 1, 1)].m + [0, 4, 7, 12][q] : 60, ac.currentTime + 0.05 + q * 0.5, 0.48, 0.8)); }; $('instr').append(b); }
+
+// Grundton aus der Autokorrelation, auf Bruchteile genau
+function tonhoehe(d, sr, soll) { const n = Math.min(d.length, 8192), von = Math.max(0, Math.round(sr * 0.6) - 0), a = d.subarray(Math.min(von, d.length - n), Math.min(von, d.length - n) + n), P = sr / soll; let best = 0, bv = -1; const r = (l) => { let s = 0, e = 0, g = 0; for (let i = 0; i + l < n; i++) { s += a[i] * a[i + l]; e += a[i] * a[i]; g += a[i + l] * a[i + l]; } return s / Math.sqrt(e * g || 1); }; const v = Math.min(12, Math.max(1, Math.round(6000 / P / 4))); for (let l = Math.floor(P * v * 0.965); l <= Math.ceil(P * v * 1.035); l++) { const x = r(l); if (x > bv) { bv = x; best = l; } } const x0 = r(best - 1), x2 = r(best + 1), k = best + (x0 - x2) / (2 * (x0 - 2 * bv + x2) || 1); return { f: sr * v / k, guete: bv }; }
+window.messe = async () => {
+  await O.lade(); const z = {}, F = [];
+  for (const n in O.KLANG) for (const s of O.KLANG[n]) {
+    const e = z[n] = z[n] || { cent: 0, sprung: 0, spitze: 0, rms: [] }; let p = 0, q = 0; for (const x of s.d) { if (!Number.isFinite(x)) { F.push(n + ' ' + s.m + ' kaputt'); break; } p = Math.max(p, Math.abs(x)); q += x * x; } e.spitze = Math.max(e.spitze, +p.toFixed(2)); e.rms.push(+Math.sqrt(q / s.d.length).toFixed(3));
+    if (s.lb) { let m = 0; for (let i = s.la; i < s.la + 4000; i++) m = Math.max(m, Math.abs(s.d[i + 1] - s.d[i])); e.sprung = Math.max(e.sprung, +(Math.abs(s.d[s.lb - 1] - s.d[s.la]) / m).toFixed(2)); }
+    if (!['trommel', 'becken', 'schnarre', 'triangel', 'tamburin', 'schachtel', 'klotz'].includes(n)) { const t = tonhoehe(s.d, s.sr, s.f), c = 1200 * Math.log2(t.f / s.f); if (Math.abs(c) > Math.abs(e.cent)) e.cent = +c.toFixed(1); if (Math.abs(c) > 14) F.push(`${n} ${s.m}: ${c.toFixed(1)} Cent daneben`); }
+  }
+  // Melodietöne auf betonten Zeiten müssen zum Akkord passen, Takte müssen aufgehen
+  let toene = 0; const fremd = []; for (const k in O.STUECKE) { const s = O.STUECKE[k]; for (const t in s.takte) s.takte[t].forEach((T, i) => { if (Math.abs(T.l - s.achtel) > 1e-6) F.push(`${k} ${t}${i + 1}: Takt hat ${T.l} Achtel`); T.n.forEach((x) => { if (x.m == null) return; toene++; if ((x.p === 0 || x.l >= s.achtel / 2) && !T.a.t.includes(x.m % 12)) fremd.push(`${k} ${t}${i + 1} ${T.a.n}: ${x.m}`); }); }); }
+  return { z, F, toene, fremd };
+};
+window.render = async (name, sek, fort, o) => { await O.lade(); const c = new OfflineAudioContext(2, 48000 * sek, 48000), g = c.createGain(); g.connect(c.destination); const H = O.baue(c, g), K = O.kapelle(H); K.setze(name, Object.assign({ warte: 0.05 }, o)); K.spannung({ fort }); let n = 0; while (K.zeit() < sek - 1.5 && n++ < 400) { K.spieleTakt(); K.spannung({ fort }); } const t = performance.now(), b = await c.startRendering(); return { b, ms: performance.now() - t, takte: n }; };
+$('messen').onclick = async () => { $('aus').textContent = 'misst …'; await new Promise((r) => setTimeout(r, 30)); $('aus').textContent = JSON.stringify(await messe(), null, 1); };
+</script></html>
