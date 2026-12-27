@@ -13,7 +13,7 @@ V.init(D.getElementById('buehne'), D.getElementById('platz')); V._test.halt(); c
 window.addEventListener('error', (e) => fehler.push(e.message)); window.addEventListener('unhandledrejection', (e) => fehler.push(String(e.reason && e.reason.stack || e.reason)));
 async function vor(p, dabei) { let ok = false, n = 0; p.then(() => { ok = true; }, (e) => { ok = true; fehler.push(String(e.stack)); }); while (!ok) { V._test.takt(0.03); if (dabei) dabei(n); if (++n % 24 === 0) V._test.male(); for (let k = 0; k < 6; k++) await null; if (n > 4000) { fehler.push('hängt'); break; } } return n; }
 (async () => {
-  const tools = POWERUPS.filter((p) => p.art !== 'fw' && p.id !== 'feder'), boom = {}; let zuege = 0, dauer = 0; const t0 = Date.now();
+  const tools = POWERUPS.filter((p) => p.art !== 'fw' && p.id !== 'feder'), boom = {}; let zuege = 0, dauer = 0, hoechst = 0, finale = 0, finalfunke = 0; const t0 = Date.now();
   for (let nr = von; nr <= bis; nr++) {
     const L = LEVEL[nr - 1], S = K.neu(L, nr * 77 + 5, {}), r = { r: nr * 3 }; V.lade(S); V.setzeHolz({ a: 1, ziel: 1, lebt: true, zg: 9, voll: 20 }); await vor(V.regne());
     for (let k = 0; k < Z && S.status === 'spiel'; k++) {
@@ -24,12 +24,12 @@ async function vor(p, dabei) { let ok = false, n = 0; p.then(() => { ok = true; 
         const arten = [p.wahl, o.mit && q.wahl]; if (arten.includes('paar')) { const a = fe.find((x) => x % S.w < S.w - 1 && fe.includes(x + 1) && !K.wandZwischen(S, x, x + 1)); if (a == null) continue; o.i = a; o.j = a + 1; } if (arten.includes('pfad')) o.pfad = fe.slice(0, 5); if (i == null) continue; boom[p.id] = 1; m = { wz: p.id, o };
       } else { const zs = K.zuege(S), mitFw = zs.filter((z) => fw.includes(z.a) || fw.includes(z.b)), doppelt = zs.filter((z) => z.b != null && fw.includes(z.a) && fw.includes(z.b)), li = doppelt.length ? doppelt : mitFw.length && k % 2 ? mitFw : zs; m = li[K.ri(r, li.length)]; }
       const a = K.ablauf(S, m), roh = a.weiter, ph = []; a.weiter = () => { const p = roh(); if (p) ph.push(...p); return p; };
-      // jeden zweiten Zug während der Kettenreaktion reinfunken
-      const funke = k % 2 ? null : (n) => { if (n % 9 === 5) { const zs = K.zuege(S); if (zs.length) V._test.vormerken(zs[K.ri(r, zs.length)]); } };
-      dauer += await vor(V.spieleAblauf(a), funke); V.holPuffer(); zuege++;
+      // jeden zweiten Zug bis zu zweimal reinfunken, zu verschiedenen Zeitpunkten
+      let g2 = 0; const funke = k % 2 ? null : (n) => { if (g2 < 2 && n % 17 === (nr * 5 + k * 3 + g2 * 7) % 17) { g2++; const zs = K.zuege(S); if (zs.length) V._test.vormerken(zs[K.ri(r, zs.length)]); } };
+      dauer += await vor(V.spieleAblauf(a), funke); V.holPuffer(); zuege++; hoechst = Math.max(hoechst, V._test.wartezeit());
       ph.forEach((p) => { if (p.p === 'funkt') boom.funkt = (boom.funkt || 0) + 1; (p.ev || []).forEach((e) => { boom[e.e] = (boom[e.e] || 0) + 1; if (e.e === 'boom') boom['boom' + e.s] = 1; if (e.e === 'kombo') boom[`k${e.a}-${e.b}`] = 1; }); });
     }
-    if (S.status === 'sieg') { S.mv = 4; await vor(V.spiele(K.finale(S, true))); }
+    if (S.status === 'sieg') { S.mv = 7; const p0 = S.punkte; let g = 0; await vor(V.spieleFinale(K.schluss(S)), (n) => { if (n % 11 === 7) { const zs = K.zuege(S); if (zs.length && g < 6) { V._test.vormerken(zs[K.ri(r, zs.length)]); g++; } } }); if (S.mv !== 0) fehler.push(`Level ${nr}: ${S.mv} Züge blieben im Finale übrig`); if (S.punkte < p0 + 7 * K.RESTPUNKTE) fehler.push(`Level ${nr}: Finale zu wenig Punkte`); finale++; finalfunke += g; }
     st.textContent = `Level ${nr}, ${zuege} Züge, Abweichungen: ${abw.length}, Fehler: ${fehler.length}`; if (nr % 3 === 0) await new Promise((r2) => setTimeout(r2));
   }
   // Endlos-Level: 25 Züge samt gekauftem Feuerwerk
@@ -41,7 +41,7 @@ async function vor(p, dabei) { let ok = false, n = 0; p.then(() => { ok = true; 
     const S = K.neu(LEVEL[nr - 1], a * 100 + b * 7 + nr, {}), li = []; for (let i = 0; i < S.z.length; i++) if (i % S.w < S.w - 1 && K.greifbar(S, i) && S.z[i + 1] && K.greifbar(S, i + 1) && S.z[i].it.k === 0 && S.z[i + 1].it.k === 0 && !S.z[i].it.t && !S.z[i + 1].it.t && !K.wandZwischen(S, i, i + 1) && !K.imRegen(S, i) && !K.imRegen(S, i + 1)) li.push(i);
     if (!li.length) continue; const i = li[li.length >> 1]; Object.assign(S.z[i].it, { sp: a, c: -1 }); if (b) Object.assign(S.z[i + 1].it, { sp: b, c: -1 }); V.lade(S); const m = b ? { a: i, b: i + 1 } : { a: i }; if (!K.erlaubt(S, m)) { fehler.push('nicht erlaubt ' + a + '-' + b); continue; } const ph = K.zug(S, m, true); await vor(V.spiele(ph)); paare++;
   }
-  window.ERGEBNIS = { paare, zuege, sekProZug: (dauer * 0.03 / zuege).toFixed(2), abw: abw.slice(0, 40), nAbw: abw.length, fehler: fehler.slice(0, 10), boom, s: (Date.now() - t0) / 1000 };
+  window.ERGEBNIS = { paare, zuege, finale, finalfunke, laengsteWartezeitMs: hoechst, sekProZug: (dauer * 0.03 / zuege).toFixed(2), abw: abw.slice(0, 40), nAbw: abw.length, fehler: fehler.slice(0, 10), boom, s: (Date.now() - t0) / 1000 };
   D.getElementById('aus').textContent = 'FERTIG\n' + JSON.stringify(window.ERGEBNIS, null, 1);
 })();
 </script></html>

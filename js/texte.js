@@ -148,6 +148,7 @@
   ];
   /* Endlos-Level: nur drei Muster. Alle „punkte“ gibt es einen Zug dazu, jeder weitere kostet „mehr“ Punkte zusätzlich.
      laden: Powerup und Preis in Zügen */
+  M.zahl = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '’');
   M.ENDLOS = {
     nr: 0, w: 8, h: 8, loch: [], zg: 20, ziele: [], d: [], endlos: { punkte: 2000, mehr: 50, dicht: 0.3 },
     laden: [['wunderkerze', 5], ['rakete', 5], ['frosch', 6], ['farbpulver', 6], ['boeller', 8], ['bengal', 10], ['komet', 10], ['rad', 12], ['spiegelkugel', 12], ['nova', 15]],

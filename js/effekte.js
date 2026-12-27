@@ -28,6 +28,8 @@
   function scherben(x, y, fs, n, kraft, gr, o) { o = o || {}; if (E.ruhig) n = Math.ceil(n * 0.5); for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = kraft * zuf(0.4, 1.1), e = []; const m = o.rund ? 0 : 3 + (Math.random() * 3 | 0); for (let q = 0; q < m; q++) { const w = q * TAU / m + zuf(-0.3, 0.3); e.push(Math.cos(w) * zuf(0.6, 1), Math.sin(w) * zuf(0.6, 1)); } neu({ k: 3, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - kraft * 0.55, f: fs[i % fs.length], d: zuf(0.5, 0.95), r: gr * zuf(0.55, 1.15), dr: zuf(-11, 11), ro: Math.random() * TAU, e, g: 1250 }); } }
   function ring(x, y, r, f, o) { o = o || {}; neu({ k: 4, x, y, vx: 0, vy: 0, d: o.d || 0.42, r, f, b: o.b || 7, r0: o.r0 || 0 }); }
   function blitz(x, y, r, f, d) { neu({ k: 5, x, y, vx: 0, vy: 0, d: d || 0.3, r, f, ro: zuf(0, 1.5), dr: zuf(-3, 3) }); }
+  /* Zielkreis: zieht sich um das Landefeld zusammen, darunter wächst der Schatten */
+  function zielkreis(x, y, r, f, d) { neu({ k: 10, x, y, vx: 0, vy: 0, d: d || 0.5, r, f }); }
   function licht(x, y, r, f, d) { neu({ k: 6, x, y, vx: 0, vy: 0, d: d || 0.35, r, f }); }
   function text(x, y, t, f, g, o) { o = o || {}; return neu({ k: 7, x, y, vx: 0, vy: o.vy == null ? -46 : o.vy, d: o.d || 0.95, t, f, r: g, ro: o.ro || 0 }); }
   function zacken(x1, y1, x2, y2, f, d) { const p = [], n = 9; for (let i = 0; i <= n; i++) { const t = i / n, q = i && i < n ? zuf(-1, 1) * 15 : 0, l = Math.hypot(x2 - x1, y2 - y1) || 1; p.push(x1 + (x2 - x1) * t - (y2 - y1) / l * q, y1 + (y2 - y1) * t + (x2 - x1) / l * q); } neu({ k: 8, x: x1, y: y1, vx: 0, vy: 0, d: d || 0.3, p, f }); }
@@ -45,9 +47,12 @@
       if (p.dr) p.ro = (p.ro || 0) + p.dr * dt;
       T[j++] = p;
     }
-    T.length = j;
+    T.length = j; fliege(dt);
+  }
+  /** Bewegt nur, was fliegt. sprung: beim Vorholen einer Runde, eigenständige Flüge wie die Zielbildchen behalten ihr Tempo */
+  function fliege(dt, sprung) {
     for (let i = FL.length - 1; i >= 0; i--) {
-      const o = FL[i]; o.t += dt * 1000; if (o.t < 0) continue;
+      const o = FL[i]; if (!o || (sprung && o.eigen)) continue; o.t += dt * 1000; if (o.t < 0) continue;
       const t = Math.min(1, o.t / o.d), s = o.ease ? o.ease(t) : t;
       const mx = (o.x1 + o.x2) / 2 + (o.bx || 0), my = (o.y1 + o.y2) / 2 + (o.by || 0);
       const vx = o.x, vy = o.y;
@@ -63,6 +68,10 @@
     for (const p of T) {
       const t = p.l / p.d;
       if (p.k === 2) { const r = p.r * (1.9 - t); c.globalAlpha = p.a * t; c.drawImage(RAUCH, p.x - r, p.y - r, r * 2, r * 2); }
+      else if (p.k === 10) {
+        const q = 1 - t, r = p.r * (1.9 - 1.15 * q * q); c.globalAlpha = 0.5 * q; c.fillStyle = '#160c28'; c.beginPath(); c.ellipse(p.x, p.y + p.r * 0.34, p.r * (0.25 + 0.5 * q), p.r * (0.1 + 0.2 * q), 0, 0, TAU); c.fill();
+        c.globalAlpha = Math.min(1, q * 3); c.lineCap = 'round'; for (const [b, f] of [[8, '#1f1235'], [4.5, p.f]]) { c.strokeStyle = f; c.lineWidth = b; for (let a = 0; a < 4; a++) { const w = a * Math.PI / 2 + q * 1.6; c.beginPath(); c.arc(p.x, p.y, r, w, w + 0.85); c.stroke(); } }
+      }
       else if (p.k === 3 || p.k === 9) {
         c.globalAlpha = Math.min(1, t * 3); c.save(); c.translate(p.x, p.y); c.rotate(p.ro);
         if (p.k === 9) { c.scale(1, Math.cos(p.ro * 2.3)); c.fillStyle = p.f; c.fillRect(-p.r, -p.r * 0.6, p.r * 2, p.r * 1.2); }
@@ -94,5 +103,5 @@
     c.globalAlpha = 1;
   }
   function leeren() { T.length = 0; FL.length = 0; E.beben = 0; E.hell = 0; }
-  M.Effekte = Object.assign(E, { funken, flammen, rauch, scherben, ring, blitz, licht, text, zacken, konfetti, flug, schritt, male, schein, leeren, ruettel: (n) => { E.beben = Math.max(E.beben, E.ruhig ? n * 0.2 : n); }, aufblitzen: (a, f) => { E.hell = E.ruhig ? a * 0.3 : a; E.hellf = f || '#fff'; }, zahl: () => T.length + FL.length, zuf });
+  M.Effekte = Object.assign(E, { funken, flammen, rauch, scherben, ring, zielkreis, blitz, licht, text, zacken, konfetti, flug, fliege, schritt, male, schein, leeren, ruettel: (n) => { E.beben = Math.max(E.beben, E.ruhig ? n * 0.2 : n); }, aufblitzen: (a, f) => { E.hell = E.ruhig ? a * 0.3 : a; E.hellf = f || '#fff'; }, zahl: () => T.length + FL.length, zuf });
 })();

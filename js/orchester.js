@@ -1,9 +1,9 @@
 /* Matchle – Orchester.
    Alles entsteht beim Laden im Browser, es gibt keine Klangdateien:
    1. Werkstatt  baut in einem Worker aus Obertönen, Formanten und Eigenschwingungen die Klänge aller Instrumente
-   2. Saal       Sitzordnung, Entfernung, Raumhall (Faltung) und Summe
+   2. Saal       Entfernung, Raumhall (Faltung) und Mischpult, alles in der Mitte
    3. Noten      fünf eigene Stücke, Melodie und Harmonie
-   4. Kapelle    setzt daraus Takt für Takt den Orchestersatz und folgt dabei dem Spiel */
+   4. Kapelle    setzt daraus Takt für Takt den Orchestersatz, immer gleich laut */
 (function () {
   'use strict';
   const M = self.Matchle = self.Matchle || {};
@@ -60,6 +60,8 @@
     function fertig(s, hoch) { const d = s.d, n = d.length; let p = 0; for (let i = 0; i < n; i++) p = Math.max(p, Math.abs(d[i])); const g = (hoch || 1) / (p || 1), e = Math.min(n, Math.round(0.03 * s.sr)); for (let i = 0; i < n; i++) d[i] *= g; if (!s.lb) for (let i = 0; i < e; i++) d[n - 1 - i] *= i / e; const a = s.lb ? 0 : Math.min(n, 40); for (let i = 0; i < a; i++) d[i] *= i / a; return s; }
     const laut = (s) => { for (let i = 0; i < s.d.length; i++) s.d[i] *= 0.28; return s; };
 
+    // Gehörte Stärke (Gewichtung nach BS.1770): bei gehaltenen Tönen die mittlere Leistung, bei abklingenden die ganze Energie
+    function kraft(s) { const d = s.d, sr = s.sr, k = 1 - Math.exp(-TAU * 1500 / sr), q = 1 - Math.exp(-TAU * 60 / sr), von = s.la || 0, n = d.length; let l = 0, h = 0, e = 0; for (let i = von; i < n; i++) { const x = d[i]; l += k * (x - l); h += q * (x - h); const y = x - h + (x - l) * 0.58; e += y * y; } return s.lb ? e / (n - von) : e / sr; }
     const geige = () => (h, f) => Math.pow(h, -1.02) * (0.34 + 1.1 * res(f, 290, 60) + 0.9 * res(f, 480, 110) + 0.6 * res(f, 1000, 320) + 0.8 * res(f, 2700, 900)) * dach(f, 6800);
     const bratsche = () => (h, f) => Math.pow(h, -1) * (0.36 + res(f, 225, 50) + 0.9 * res(f, 400, 110) + 0.7 * res(f, 750, 250) + 0.45 * res(f, 1900, 700)) * dach(f, 5000);
     const cello = () => (h, f) => Math.pow(h, -0.95) * (0.36 + 0.9 * res(f, 110, 34) + 0.9 * res(f, 210, 60) + 0.8 * res(f, 420, 150) + 0.5 * res(f, 950, 350) + 0.35 * res(f, 2100, 700)) * dach(f, 4200);
@@ -92,7 +94,7 @@
       ['klotz', [60], () => { const sr = 44100, d = moden(1, sr, 0.24, [[880, 1, 0.09], [1420, 0.5, 0.06], [2350, 0.2, 0.03]]); rausche(d, sr, 0, 0.003, 800, 5000, 0.6); return fertig({ f: hz(60), sr, d }); }],
     ];
     const anzahl = PLAN.reduce((s, p) => s + p[1].length, 0); let k = 0;
-    const schritte = []; for (const [name, wurzeln, bau] of PLAN) for (const m of wurzeln) schritte.push(() => gib(name, m, bau(m), ++k, anzahl));
+    const schritte = []; for (const [name, wurzeln, bau] of PLAN) for (const m of wurzeln) schritte.push(() => { const s = bau(m); s.e = kraft(s); gib(name, m, s, ++k, anzahl); });
     return schritte;
   }
 
@@ -114,42 +116,60 @@
   }
 
   // ---------- 2. Saal ----------
-  // Sitzordnung: Ort links/rechts, Anteil Hall, Pegel, Einsatz und Ausklang in Sekunden, Helligkeit (Grenzfrequenz bei voller Stärke)
+  // Alle sitzen in der Mitte. Je Instrument: Anteil Hall, Pegel, Einsatz und Ausklang in Sekunden, Helligkeit (Grenzfrequenz bei voller Stärke)
   const PLATZ = {
-    violine: [-0.55, 0.3, 0.62, 0.07, 0.11, 9000], violine2: [-0.26, 0.34, 0.5, 0.075, 0.11, 7500, 'violine'], viola: [0.18, 0.34, 0.6, 0.08, 0.12, 6500], cello: [0.42, 0.3, 0.72, 0.07, 0.12, 5500], bass: [0.6, 0.28, 0.85, 0.06, 0.12, 3000], tremolo: [0, 0.4, 0.5, 0.1, 0.12, 7000],
-    floete: [-0.12, 0.4, 0.5, 0.045, 0.07, 9000], oboe: [0.1, 0.4, 0.4, 0.035, 0.06, 8000], klarinette: [-0.16, 0.4, 0.5, 0.045, 0.07, 6500], fagott: [0.16, 0.4, 0.55, 0.04, 0.07, 4500], horn: [-0.42, 0.52, 0.62, 0.06, 0.12, 3400], trompete: [0.24, 0.46, 0.42, 0.03, 0.08, 7500], posaune: [0.4, 0.48, 0.52, 0.04, 0.1, 4800],
-    pizz: [0.08, 0.3, 0.6, 0, 0, 0], harfe: [-0.66, 0.38, 0.55, 0, 0, 0], glocken: [-0.34, 0.5, 0.2, 0, 0, 0], celesta: [-0.5, 0.44, 0.36, 0, 0, 0], pauke: [0.04, 0.46, 0.75, 0, 0, 0], trommel: [0.14, 0.4, 0.8, 0, 0, 0], becken: [0.2, 0.44, 0.4, 0, 0, 0], schnarre: [0.26, 0.4, 0.3, 0, 0, 0], triangel: [0.36, 0.5, 0.14, 0, 0, 0], tamburin: [0.32, 0.42, 0.26, 0, 0, 0], schachtel: [-0.08, 0.2, 0.34, 0, 0, 0], klotz: [0.3, 0.4, 0.24, 0, 0, 0],
+    violine: [0.3, 0.62, 0.07, 0.11, 9000], violine2: [0.34, 0.5, 0.075, 0.11, 7500, 'violine'], viola: [0.34, 0.6, 0.08, 0.12, 6500], cello: [0.3, 0.72, 0.07, 0.12, 5500], bass: [0.28, 0.85, 0.06, 0.12, 3000], tremolo: [0.4, 0.5, 0.1, 0.12, 7000],
+    floete: [0.4, 0.5, 0.045, 0.07, 9000], oboe: [0.4, 0.4, 0.035, 0.06, 8000], klarinette: [0.4, 0.5, 0.045, 0.07, 6500], fagott: [0.4, 0.55, 0.04, 0.07, 4500], horn: [0.52, 0.62, 0.06, 0.12, 3400], trompete: [0.46, 0.42, 0.03, 0.08, 7500], posaune: [0.48, 0.52, 0.04, 0.1, 4800],
+    pizz: [0.3, 0.6, 0, 0, 0], harfe: [0.38, 0.55, 0, 0, 0], glocken: [0.5, 0.2, 0, 0, 0], celesta: [0.44, 0.36, 0, 0, 0], pauke: [0.46, 0.75, 0, 0, 0], trommel: [0.4, 0.8, 0, 0, 0], becken: [0.44, 0.4, 0, 0, 0], schnarre: [0.4, 0.3, 0, 0, 0], triangel: [0.5, 0.14, 0, 0, 0], tamburin: [0.42, 0.26, 0, 0, 0], schachtel: [0.2, 0.34, 0, 0, 0], klotz: [0.4, 0.24, 0, 0, 0],
   };
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12), zuf = (a, b) => a + Math.random() * (b - a);
   // Konzertsaal als Impulsantwort: frühe Wandreflexionen, dann ein Nachhall, dessen Höhen schneller verklingen
   function saal(ac) {
-    const sr = ac.sampleRate, n = Math.round(sr * 2.3), b = ac.createBuffer(2, n, sr);
-    for (let k = 0; k < 2; k++) {
-      const d = b.getChannelData(k); let l1 = 0, l2 = 0, hp = 0; for (let i = Math.round(0.018 * sr); i < n; i++) { const t = i / sr, g = 900 + 7600 * Math.exp(-t / 0.42), q = 1 - Math.exp(-6.283 * g / sr); l1 += q * (Math.random() * 2 - 1 - l1); l2 += q * (l1 - l2); hp += 0.012 * (l2 - hp); d[i] = (l2 - hp) * Math.exp(-t / 0.36) * Math.min(1, (t - 0.018) / 0.05) * 0.5; }
-      for (let q = 0; q < 15; q++) { const t = 0.011 + 0.078 * Math.pow((q + Math.random()) / 15, 1.25), i = Math.round(t * sr); d[i] += (Math.random() < 0.5 ? -1 : 1) * 0.42 * Math.exp(-t / 0.045); d[i + 1] += d[i] * 0.4; }
-    }
+    const sr = ac.sampleRate, n = Math.round(sr * 2.3), b = ac.createBuffer(1, n, sr), d = b.getChannelData(0); let l1 = 0, l2 = 0, hp = 0;
+    for (let i = Math.round(0.018 * sr); i < n; i++) { const t = i / sr, g = 900 + 7600 * Math.exp(-t / 0.42), q = 1 - Math.exp(-6.283 * g / sr); l1 += q * (Math.random() * 2 - 1 - l1); l2 += q * (l1 - l2); hp += 0.012 * (l2 - hp); d[i] = (l2 - hp) * Math.exp(-t / 0.36) * Math.min(1, (t - 0.018) / 0.05) * 0.5; }
+    for (let q = 0; q < 15; q++) { const t = 0.011 + 0.078 * Math.pow((q + Math.random()) / 15, 1.25), i = Math.round(t * sr); d[i] += (Math.random() < 0.5 ? -1 : 1) * 0.42 * Math.exp(-t / 0.045); d[i + 1] += d[i] * 0.4; }
     return b;
   }
   // Auf Handys etwas kleiner besetzt, und bei grossem Gedränge fallen die leisesten Stimmen weg
+  const GRENZE_MUSIK = -14, GRENZE_STICH = -20;
   const klein = /Android|iPhone|iPad|Mobile/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) < 4, GRENZE = klein ? 110 : 240;
+  /* Mischpult mit drei getrennten Wegen, damit nichts die Musik lauter oder leiser machen kann:
+     musik  die Kapelle, mit fester Obergrenze
+     stich  Orchestertöne zu Ereignissen, mit einer Obergrenze deutlich unter der Musik
+     klang  Feuer, Holz und Glas, mit eigenem Kompressor und Begrenzer
+     Am Schluss kappt eine Kennlinie nur einzelne Spitzen. Sie hat kein Gedächtnis und kann darum nichts pumpen lassen. */
+  function pultbau(ac, ziel) {
+    const k = (th, kn, ra, an, ab) => { const c = ac.createDynamicsCompressor(); c.threshold.value = th; c.knee.value = kn; c.ratio.value = ra; c.attack.value = an; c.release.value = ab; return c; };
+    // Obergrenze in Dezibel. Der Browser hebt hinter dem Kompressor von selbst an, das nimmt der Regler danach wieder weg
+    const deckel = (th, ab) => { const c = k(th, 0, 20, 0.002, ab), g = ac.createGain(); g.gain.value = Math.pow(10, 0.6 * th * (1 - 1 / 20) / 20); c.connect(g); return [c, g]; };
+    const [mEin, mAus] = deckel(GRENZE_MUSIK, 0.3), [sEin, sAus] = deckel(GRENZE_STICH, 0.2), musik = ac.createGain(), stich = ac.createGain(), klang = ac.createGain(), kom = k(-17, 14, 2.6, 0.012, 0.24), lim = k(-4, 0, 20, 0.001, 0.09), dazu = ac.createGain(), aus = ac.createWaveShaper(), n = 4096, kurve = new Float32Array(n + 1);
+    for (let i = 0; i <= n; i++) { const x = (i / n * 2 - 1) * 2, a = Math.abs(x); kurve[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.19 * Math.tanh((a - 0.8) / 0.19)); }
+    const halb = ac.createGain(); halb.gain.value = 0.5; aus.curve = kurve; dazu.gain.value = 0.86;
+    mAus.connect(musik); sAus.connect(stich); klang.connect(kom); kom.connect(lim); lim.connect(dazu); for (const q of [musik, stich, dazu]) q.connect(halb); halb.connect(aus); aus.connect(ziel);
+    return { musik, stich, klang, musikEin: mEin, stichEin: sEin, aus };
+  }
+  function klangVon(art, m) { const P = PLATZ[art], li = P && KLANG[P[5] || art]; if (!li || !li.length) return null; let s = li[0]; for (const q of li) if (Math.abs(q.m - m) < Math.abs(s.m - m)) s = q; return s; }
+  // Wie viel gehörte Energie eine Note bringt, Hall eingerechnet
+  function staerke(art, m, d, v) { const s = klangVon(art, m), P = PLATZ[art]; if (!s) return 0; const r = hz(m) / s.f, a = v * P[1] * (1 + P[0] * 0.35); return a * a * s.e * (s.lb ? 0.8 * (d + P[3]) : 1 / r); }
   /** Stellt das Orchester in einen AudioContext. ziel: wohin die Musik spielt, ziel2: wohin die Töne zu Ereignissen gehen */
   function baue(ac, ziel, ziel2) {
     ziel2 = ziel2 || ziel; const ohr = saal(ac);
     // Je ein Hall für Musik und Ereignisse, damit sich beide getrennt regeln lassen
-    const reihe = (z) => { const g = ac.createGain(), d = ac.createGain(), h = ac.createConvolver(), l = ac.createGain(); h.normalize = true; h.buffer = ohr; l.gain.value = 1.5; d.connect(g); h.connect(l); l.connect(g); g.connect(z); return { g, dry: d, wet: h, p: {} }; };
-    const musik = reihe(ziel), klang = reihe(ziel2), lager = {}, aktiv = new Set();
-    function pult(R, name) { let p = R.p[name]; if (p) return p; const [ort, nass, pegel] = PLATZ[name], g = ac.createGain(), s = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain(), w = ac.createGain(); if (s.pan) s.pan.value = ort; g.gain.value = pegel; w.gain.value = nass; g.connect(s); s.connect(R.dry); s.connect(w); w.connect(R.wet); return (R.p[name] = g); }
-    /* Eine Note. art: Instrument, m: Tonhöhe (Midi), t: Zeitpunkt, d: Dauer, v: Stärke 0 bis 1 */
-    function note(art, m, t, d, v, R) {
-      const P = PLATZ[art], li = P && KLANG[P[6] || art]; if (!li || !li.length || v <= 0.003 || (aktiv.size > GRENZE && R !== musik && v < 0.55) || aktiv.size > GRENZE * 1.6) return; let s = li[0]; for (const q of li) if (Math.abs(q.m - m) < Math.abs(s.m - m)) s = q;
-      const q = ac.createBufferSource(), g = ac.createGain(), an = P[3]; t = Math.max(t, ac.currentTime); lagerB(s); q.buffer = lager[s.id]; q.playbackRate.value = hz(m) / s.f; let ende;
+    const reihe = (z) => { const g = ac.createGain(), d = ac.createGain(), h = ac.createConvolver(), l = ac.createGain(); h.normalize = true; h.buffer = ohr; l.gain.value = 1.5; g.gain.value = 0.71; d.connect(g); h.connect(l); l.connect(g); g.connect(z); return { g, dry: d, wet: h, p: {} }; };
+    const musik = reihe(ziel), klang = reihe(ziel2), lager = {}, aktiv = new Set(); let zahl = 0;
+    function pult(R, name) { let p = R.p[name]; if (p) return p; const [nass, pegel] = PLATZ[name], g = ac.createGain(), w = ac.createGain(); g.gain.value = pegel; w.gain.value = nass; g.connect(R.dry); g.connect(w); w.connect(R.wet); return (R.p[name] = g); }
+    /* Eine Note. art: Instrument, m: Tonhöhe (Midi), t: Zeitpunkt, d: Dauer, v: Stärke 0 bis 1 (auch Klangfarbe), pegel: nur Lautstärke.
+       Bei Gedränge fallen leise Geräusche weg, Musiknoten nie. */
+    function note(art, m, t, d, v, R, pegel) {
+      const P = PLATZ[art], s = klangVon(art, m), u = pegel || 1; R = R || klang; if (!s || v <= 0.003 || (R === klang && (zahl > GRENZE * 1.6 || (zahl > GRENZE && v < 0.55)))) return;
+      const q = ac.createBufferSource(), g = ac.createGain(), an = P[2]; t = Math.max(t, ac.currentTime); lagerB(s); q.buffer = lager[s.id]; q.playbackRate.value = hz(m) / s.f; let ende;
       if (s.lb) {
-        q.loop = true; q.loopStart = s.la / s.sr; q.loopEnd = s.lb / s.sr; const f = ac.createBiquadFilter(), voll = Math.min(ac.sampleRate * 0.45, P[5] * (0.22 + 0.78 * v) + hz(m)); f.type = 'lowpass'; f.Q.value = 0.4;
+        q.loop = true; q.loopStart = s.la / s.sr; q.loopEnd = s.lb / s.sr; const f = ac.createBiquadFilter(), voll = Math.min(ac.sampleRate * 0.45, P[4] * (0.22 + 0.78 * v) + hz(m)); f.type = 'lowpass'; f.Q.value = 0.4;
         const blech = art === 'trompete' || art === 'posaune' || art === 'horn'; if (blech) { f.frequency.setValueAtTime(voll * 0.35, t); f.frequency.linearRampToValueAtTime(voll * 1.15, t + 0.07); f.frequency.linearRampToValueAtTime(voll, t + 0.2); } else f.frequency.value = voll;
-        const a = Math.min(an * (1.5 - v * 0.7), d * 0.4), x = g.gain; x.setValueAtTime(0, t); x.linearRampToValueAtTime(v * (blech ? 1.06 : 0.92), t + a); if (d > 0.75) { x.linearRampToValueAtTime(v, t + d * 0.5); x.linearRampToValueAtTime(v * 0.8, t + d); } else x.setValueAtTime(v * (blech ? 1 : 0.92), t + Math.max(a, d * 0.9)); x.setTargetAtTime(0, t + d, P[4]); ende = t + d + P[4] * 6;
+        const a = Math.min(an * (1.5 - v * 0.7), d * 0.4), x = g.gain, w = v * u; x.setValueAtTime(0, t); x.linearRampToValueAtTime(w * (blech ? 1.06 : 0.92), t + a); if (d > 0.75) { x.linearRampToValueAtTime(w, t + d * 0.5); x.linearRampToValueAtTime(w * 0.8, t + d); } else x.setValueAtTime(w * (blech ? 1.06 : 0.92), t + Math.max(a, d * 0.9)); x.setTargetAtTime(0, t + d, P[3]); ende = t + d + P[3] * 6;
         q.connect(f); f.connect(g); q.start(t, Math.random() * 0.2);
-      } else { g.gain.value = v; if (d && (art === 'harfe' || art === 'pizz')) g.gain.setTargetAtTime(0, t + Math.max(d, 0.9), 0.35); q.connect(g); q.start(t); ende = t + s.d.length / s.sr / q.playbackRate.value; }
-      g.connect(pult(R || klang, art)); q.stop(ende); const e = { q, g, R: R || klang }; aktiv.add(e); q.onended = () => { aktiv.delete(e); g.disconnect(); };
+      } else { g.gain.value = v * u; if (d && (art === 'harfe' || art === 'pizz')) g.gain.setTargetAtTime(0, t + Math.max(d, 0.9), 0.35); q.connect(g); q.start(t); ende = t + s.d.length / s.sr / q.playbackRate.value; }
+      g.connect(pult(R, art)); q.stop(ende); const e = { q, g, R }; aktiv.add(e); if (R === klang) zahl++; q.onended = () => { if (aktiv.delete(e) && R === klang) zahl--; g.disconnect(); };
     }
     function lagerB(s) { if (s.id == null) s.id = ++laufnr; if (!lager[s.id]) { const b = ac.createBuffer(1, s.d.length, s.sr); b.copyToChannel(s.d, 0); lager[s.id] = b; } }
     return { ac, note, musik, klang, aktiv, still(ms) { const t = ac.currentTime; for (const e of aktiv) if (e.R === musik) { try { e.g.gain.cancelScheduledValues(t); e.g.gain.setTargetAtTime(0, t, ms / 3000); e.q.stop(t + ms / 1000 * 1.6); } catch (x) { /* schon verklungen */ } } } };
@@ -171,7 +191,7 @@
       B: `Em: B5/1 G5/1 E5/1 G5/1 | Em: B5/.5 C6/.5 B5/.5 A5/.5 G5/2 | Am: C6/1 A5/1 E5/1 A5/1 | Am: C6/.5 D6/.5 C6/.5 B5/.5 A5/2 | D7: D5/1 F#5/1 A5/1 C6/1 | D7: B5/.5 A5/.5 F#5/.5 D5/.5 A5/2 | G: B5/1 D6/1 B5/1 G5/1 | D7: A5/1 F#5/1 D5/2`,
       C: `C: G5/1.5 E5/.5 C5/1 E5/1 | C: G5/1 C6/1 E6/2 | G7: D6/1.5 B5/.5 G5/1 B5/1 | G7: F5/1 G5/1 B5/2 | G7: D5/.5 F5/.5 B5/.5 D6/.5 F5/1 D5/1 | G7: B5/1 A5/1 G5/2 | C: E5/1 G5/1 C6/1 E6/1 | D7: D6/1 C6/1 A5/1 F#5/1`,
     }, form: [['A', 0], ['A', 1], ['B', 2], ['A', 3], ['C', 4], ['C', 5], ['A', 1], ['B', 6], ['A', 6]] },
-    nacht: { titel: 'Glutnacht', ton: 5, art: 'nacht', achtel: 8, tempo: 78, teile: {
+    nacht: { titel: 'Glutnacht', fein: -0.8, ton: 5, art: 'nacht', achtel: 8, tempo: 78, teile: {
       A: `F: C5/3 F5/1 A5/4 | Dm7: A5/1 G5/1 F5/2 D5/4 | Bb: D5/3 F5/1 Bb5/3 A5/1 | C7: G5/6 E5/2 | Am7: E5/3 G5/1 C6/4 | D7: A5/2 F#5/2 C6/2 A5/2 | Gm7: Bb5/3 A5/1 G5/2 F5/2 | C7: E5/4 G5/2 Bb5/2
         | F: A5/3 G5/1 F5/4 | Bbm: Db6/4 Bb5/2 F5/2 | F/A: A5/3 C6/1 F6/4 | D7: F#5/2 A5/2 C6/2 D6/2 | Gm7: Bb5/4 G5/2 D5/2 | C7: E5/2 G5/2 Bb5/2 C6/2 | F: A5/2 G5/1 F5/5 | F: F5/6 -/2`,
       B: `Dm: A4/2 D5/2 F5/2 A5/2 | Gm: Bb5/4 A5/2 G5/2 | C7: E5/2 G5/2 Bb5/2 G5/2 | F: A5/6 F5/2 | Bb: D5/2 F5/2 Bb5/2 D6/2 | Gm7: Bb5/3 A5/1 G5/4 | A7: C#5/2 E5/2 G5/2 A5/2 | C7: Bb5/2 G5/2 E5/4`,
@@ -195,6 +215,8 @@
   /* Orchestersatz: wer spielt was.
      mel: Melodie [Instrument, Oktave, Stärke] · zwei: zweite Stimme darunter · gegen: Gegenmelodie aus Leittönen
      nach: Nachschlag · flaeche: liegende Akkorde · bass · harfe: Arpeggien · schlag: Schlagwerk 0 bis 3 */
+  const ZIEL = 0.14;          // so laut spielt die Kapelle, unabhängig von der Besetzung
+  const FEIN = [0, 0.3, 0.8, 0.1, -0.4, -0.2, -0.1]; // gemessener Rest je Besetzung in Dezibel (tools/orchester.html)
   const SATZ = [
     { mel: [['oboe', 0, 0.62]], nach: ['pizz'], bass: ['pizz'], schlag: 0, g: 0.62 },
     { mel: [['violine', 0, 0.66]], zwei: [['violine2', 0.42]], gegen: ['klarinette', 0.36], nach: ['pizz'], bass: ['pizz', 'bass'], flaeche: ['viola', 0.22], schlag: 1, g: 0.72 },
@@ -206,31 +228,42 @@
   ];
 
   // ---------- 4. Kapelle ----------
+  /* Immer gleich laut: Jeden Takt spielt die Kapelle zuerst stumm durch, rechnet aus, wie laut er würde, und stellt
+     den Pegel darauf ein. Die Besetzung ändert die Farbe, nie die Lautstärke, und das Spiel hat darauf keinen Einfluss. */
   function kapelle(O) {
-    const ac = O.ac, N = (art, m, t, d, v) => O.stumm || O.note(art, m, t + zuf(-0.006, 0.009), d, v * zuf(0.93, 1.05), O.musik);
-    let st = null, tr = 0, schnell = 1, teil = 0, takt = 0, t0 = 0, uhr = null, lage = null, leit = 56, welle = 0, ruhig = 0, knapp = false, fort = 0;
+    let sammler = null, pegel = 1, X = null, nr = 0;
+    const ac = O.ac, N = (art, m, t, d, v) => { if (sammler) { sammler.e += staerke(art, m, d, v); return; } if (!O.stumm) O.note(art, m, t + zuf(-0.006, 0.009), d, v * zuf(0.94, 1.05), O.musik, pegel); };
+    let st = null, tr = 0, schnell = 1, teil = 0, takt = 0, t0 = 0, uhr = null, lage = null, leit = 56, ruhig = 0, knapp = false;
     const jetzt = [];                              // gespielte Harmonien mit Zeit, damit die Geräusche dazu passen
     const nah = (pc, um) => { let m = um - (((um - pc) % 12) + 12) % 12; return um - m > 6 ? m + 12 : m; };
     // Mittelstimmen: der Akkordgriff, der sich am wenigsten bewegt
     function griff(a) { const alle = []; for (let m = 52; m <= 73; m++) if (a.t.includes(m % 12)) alle.push(m); let best = null, bw = 1e9; for (let i = 0; i + 2 < alle.length; i++) { const g = [alle[i], alle[i + 1], alle[i + 2]], w = lage ? g.reduce((s, m, k) => s + Math.abs(m - lage[k]), 0) : Math.abs(g[1] - 62); const terz = g.some((m) => m % 12 === a.t[1]) ? 0 : 9; if (w + terz < bw) { bw = w + terz; best = g; } } return (lage = best || lage); }
-    function setze(name, o) { o = o || {}; st = STUECKE[name]; tr = o.tr || 0; schnell = o.schnell || 1; ruhig = o.ruhig || 0; teil = takt = 0; lage = null; welle = 0; fort = 0; knapp = false; t0 = ac.currentTime + (o.warte == null ? 0.15 : o.warte); jetzt.length = 0; if (!o.still) { const p = nah((st.ton + tr + 151) % 12, 43); for (let k = 0; k < 7; k++) N('pauke', p, t0 + k * 0.055, 0, 0.05 + k * 0.022); t0 += 0.42; } }
+    function setze(name, o) { o = o || {}; st = STUECKE[name]; tr = o.tr || 0; schnell = o.schnell || 1; ruhig = o.ruhig || 0; teil = takt = 0; lage = X = null; pegel = 0.6; knapp = false; t0 = ac.currentTime + (o.warte == null ? 0.15 : o.warte); jetzt.length = 0; if (!o.still) { const p = nah((st.ton + tr + 151) % 12, 43); for (let k = 0; k < 7; k++) N('pauke', p, t0 + k * 0.055, 0, 0.05 + k * 0.022); t0 += 0.42; } }
     function transp(a) { const v = (x) => (x + tr + 144) % 12; return { r: v(a.r), q: a.q, t: a.t.map(v), b: v(a.b) }; }
-    /* Setzt den nächsten Takt */
+    // Die Besetzung folgt nur der Form des Stücks
+    function besetzung() {
+      const k = Math.round(st.form[teil % st.form.length][1]), Y = SATZ[nr = ruhig && k > 2 ? [0, 1, 2, 1, 4, 5, 1][k] : k];
+      return klein ? Object.assign({}, Y, { mel: Y.mel.slice(0, 2), zwei: Y.zwei && Y.zwei.slice(0, 1), nach: Y.nach.slice(0, 1), bass: Y.bass.slice(0, 1) }) : Y;
+    }
     function spieleTakt() {
-      const [tn, sn] = st.form[teil % st.form.length], li = st.takte[tn], T = li[takt], letzter = takt === li.length - 1, fo = T.a, a = transp(fo), heiss = Math.min(1, 0.22 + fort * 0.4 + welle), zahlS = Math.round(sn);
-      // Je mehr auf dem Brett los ist, desto voller wird der Satz
-      let X = SATZ[zahlS]; if (ruhig && zahlS > 2) X = SATZ[[0, 1, 2, 1, 4, 5, 1][zahlS]]; if (heiss > 0.72 && !ruhig) X = SATZ[6]; else if (heiss > 0.48 && !ruhig && zahlS < 3) X = SATZ[3];
-      if (klein) X = Object.assign({}, X, { mel: X.mel.slice(0, 2), zwei: X.zwei && X.zwei.slice(0, 1), nach: X.nach.slice(0, 1), bass: X.bass.slice(0, 1) });
-      const tempo = st.tempo * schnell * (knapp ? 1.07 : 1) * (letzter && teil % st.form.length === st.form.length - 1 ? 0.8 : 1), e = 30 / tempo, L = st.achtel * e, z = t0, G = X.g * (0.8 + 0.25 * heiss) * (ruhig ? 0.72 : 1), bogen = 0.86 + 0.2 * Math.sin(Math.PI * ((takt % 8) + 0.5) / 8);
-      jetzt.push({ t: z, bis: z + L, a, ton: (st.ton + tr + 144) % 12 }); while (jetzt.length > 6) jetzt.shift();
+      const li = st.takte[st.form[teil % st.form.length][0]]; if (takt % 8 === 0 || !X) X = besetzung();
+      const merk = [lage, leit]; sammler = { e: 0 }; const d = setzeTakt(li, takt, 0), e = sammler.e / d; sammler = null; [lage, leit] = merk;
+      pegel = Math.min(4, Math.max(0.2, ZIEL * Math.pow(10, (FEIN[nr] + (st.fein || 0)) / 20) / Math.sqrt(e || 1)));
+      t0 += setzeTakt(li, takt, t0); if (++takt >= li.length) { takt = 0; teil++; }
+    }
+    /* Setzt einen Takt ab Zeitpunkt z und gibt seine Länge zurück */
+    function setzeTakt(li, i, z) {
+      const takt = i, T = li[i], letzter = i === li.length - 1, fo = T.a, a = transp(fo);
+      const tempo = st.tempo * schnell * (knapp ? 1.07 : 1) * (letzter && teil % st.form.length === st.form.length - 1 ? 0.8 : 1), e = 30 / tempo, L = st.achtel * e, G = X.g;
+      if (!sammler) { jetzt.push({ t: z, bis: z + L, a, ton: (st.ton + tr + 144) % 12, satz: nr }); while (jetzt.length > 8) jetzt.shift(); }
       const g = griff(a), at = (p) => z + p * e, bt = nah(a.b, 40), sw = (p) => (p === 0 ? 1.08 : 0.96);
       // Melodie und zweite Stimme
       T.n.forEach((n) => {
-        if (n.m == null) return; const m = n.m + tr, d = n.l * e, lang = n.l >= st.achtel / 2, v = G * bogen * sw(n.p) * (1 + (n.m - 78) * 0.006);
+        if (n.m == null) return; const m = n.m + tr, d = n.l * e, lang = n.l >= st.achtel / 2, v = G * sw(n.p) * (1 + (n.m - 78) * 0.006);
         for (const [art, okt, s] of X.mel) { const h = m + okt; if (art === 'glocken' || art === 'celesta') N(art, h, at(n.p), 0, v * s); else N(art, h > 98 ? h - 12 : h, at(n.p), d * (n.l < 1 ? 0.75 : st.art === 'polka' && n.l === 1 ? 0.62 : 1.02), v * s); }
         for (const [art, s] of X.zwei || []) { if (n.l < 1) continue; let u = null; for (let q = m - 3; q >= m - 9; q--) if (a.t.includes((q + 144) % 12)) { u = q; break; } if (u != null) N(art, art === 'horn' && u > 72 ? u - 12 : u, at(n.p), d * 0.98, v * s); }
         // Auf langen Tönen antwortet ein Holzbläser oder die Harfe
-        if (lang && n.p === 0 && heiss > 0.3 && takt % 2 && st.art !== 'polka') { const k = Math.min(4, n.l); for (let q = 0; q < k; q++) { const h = nah(a.t[q % a.t.length], 76 + q * 3); N(takt % 4 === 1 ? 'floete' : 'harfe', h, at(n.p + 1 + q * 0.5), e * 0.45, G * 0.24); } }
+        if (lang && n.p === 0 && X.schlag && takt % 2 && st.art !== 'polka') { const k = Math.min(4, n.l); for (let q = 0; q < k; q++) { const h = nah(a.t[q % a.t.length], 76 + q * 3); N(takt % 4 === 1 ? 'floete' : 'harfe', h, at(n.p + 1 + q * 0.5), e * 0.45, G * 0.24); } }
       });
       // Gegenstimme aus Terz und Septime, in möglichst kleinen Schritten
       if (X.gegen) { const zi = [a.t[1], a.t[a.t.length - 1]].map((pc) => nah(pc, leit)).sort((x, y) => Math.abs(x - leit) - Math.abs(y - leit)), [art, s, okt] = X.gegen; leit = Math.max(50, Math.min(64, zi[0])); const ziel = leit + (okt ? okt + 12 : 0); if (st.achtel === 8 || st.art === 'walzer') { N(art, ziel, at(0), L * 0.62, G * s); let naechst = a.t.map((pc) => nah(pc, ziel + 3)).filter((m) => m !== ziel).sort((x, y) => Math.abs(x - ziel) - Math.abs(y - ziel))[0]; N(art, naechst, at(st.achtel * 0.66), L * 0.33, G * s * 0.85); } else N(art, ziel, at(0), L * 0.95, G * s); }
@@ -244,26 +277,27 @@
       else { tief(bt, 0, 1.8, 1); tief(bt, 3, 0.8, 0.5); tief(quint, 4, 1.8, 0.8); tief(bt, 6, 1.6, 0.6); for (const p of [2, 3, 6, 7]) oben(p, 0.6, p % 2 ? 0.6 : 0.85); }
       if (X.harfe) { const n = st.achtel; for (let p = 0; p < n; p++) { const k = p < n / 2 ? p : n - p, h = nah(a.t[k % a.t.length], 52 + k * 5); N('harfe', h, at(p), e, G * X.harfe * (p ? 0.75 : 1)); } }
       // Schlagwerk: die Zündholzschachtel hält den Puls, Pauke und Becken gliedern
-      const S = Math.max(X.schlag, knapp ? 1 : 0), kad = letzter || takt % 8 === 7, gr = (st.ton + tr + 144) % 12, pk = (pc) => nah(pc, 43);
+      const S = X.schlag, kad = letzter || takt % 8 === 7, gr = (st.ton + tr + 144) % 12, pk = (pc) => nah(pc, 43);
       if (st.art !== 'nacht') for (let p = 0; p < st.achtel; p += st.art === 'walzer' ? 2 : 1) N('schachtel', 60, at(p), 0, (p === 0 ? 0.32 : 0.16) * (0.5 + S * 0.25) * G);
       if (S > 0 && takt % 2 === 0) N('triangel', 60, z, 0, 0.3 * G);
       if (S > 1 && st.art !== 'nacht') { if (st.art === 'tanz') for (let p = 0; p < 6; p++) N('tamburin', 60, at(p), 0, (p % 3 ? 0.2 : 0.42) * G); else if (st.art === 'polka' || st.art === 'marsch') for (let p = 1; p < st.achtel; p += 2) N('schnarre', 60, at(p), 0, 0.22 * G); else N('tamburin', 60, at(2), 0, 0.16 * G); if ([a.r, a.b].includes(gr) || (a.r + 5) % 12 === gr) N('pauke', pk(a.r), z, 0, 0.42 * G); }
-      if (S > 2) { N('trommel', 36, z, 0, 0.4 * G); if (kad) for (let k = 0; k < 8; k++) N('pauke', pk((gr + 7) % 12), at(st.achtel - 2 + k * 0.25), 0, G * (0.14 + k * 0.045)); }
-      if (takt === 0 && S > 1) { N('becken', 60, z, 0, (S > 2 ? 0.7 : 0.36) * G); N('pauke', pk(gr), z, 0, 0.55 * G); }
-      // Fast abgebrannt: Tremolo und ein nervöser Paukenpuls
-      if (knapp) { for (const m of g) N('tremolo', m, z, L, 0.26); for (let p = 0; p < st.achtel; p += 2) { N('pauke', pk(a.r), at(p), 0, p ? 0.2 : 0.34); N('klotz', 60, at(p), 0, 0.2); } }
-      t0 += L + (letzter ? 0.03 : 0); welle *= 0.8; if (++takt >= li.length) { takt = 0; teil++; }
+      if (S > 2) { N('trommel', 36, z, 0, 0.26 * G); if (kad) for (let k = 0; k < 8; k++) N('pauke', pk((gr + 7) % 12), at(st.achtel - 2 + k * 0.25), 0, G * (0.1 + k * 0.02)); }
+      if (takt === 0 && S > 1) { N('becken', 60, z, 0, (S > 2 ? 0.3 : 0.2) * G); N('pauke', pk(gr), z, 0, 0.36 * G); }
+      // Fast abgebrannt: Das Stück läuft etwas schneller, und ein Holzklotz tickt wie eine Uhr
+      if (knapp) for (let p = 0; p < st.achtel; p += 2) N('klotz', p ? 58 : 62, at(p), 0, 0.2);
+      return L + (letzter ? 0.03 : 0);
     }
-    function plane() { if (!st) return; if (t0 < ac.currentTime - 0.4) t0 = ac.currentTime + 0.08; while (t0 < ac.currentTime + 0.32) spieleTakt(); }
+    // Weit genug voraus, damit auch bei viel Betrieb auf dem Brett keine Note zu spät kommt
+    function plane() { if (!st) return; if (t0 < ac.currentTime + 0.01) t0 = ac.currentTime + 0.05; while (t0 < ac.currentTime + 0.8) spieleTakt(); }
     return {
       setze, plane, spieleTakt, los() { if (!uhr) uhr = setInterval(plane, 70); }, stopp(ms) { st = null; O.still(ms || 350); },
       laeuft: () => !!st, zeit: () => t0, titel: () => (st ? st.titel : ''),
-      spannung(o) { if (o.fort != null) fort = o.fort; if (o.knapp != null) knapp = o.knapp; if (o.schub) welle = Math.min(0.75, welle + o.schub); },
+      spannung(o) { if (o.knapp != null) knapp = o.knapp; },
       /** Der Akkord, der gerade klingt: Töne aufwärts ab Tonhöhe ab */
       harmonie() { const t = ac.currentTime; let h = null; for (const j of jetzt) if (j.t <= t + 0.03) h = j; return h || { a: { r: 2, q: '', t: [2, 6, 9], b: 2 }, ton: 2 }; },
       leiter(ab, n) { const t = this.harmonie().a.t, o = []; for (let m = ab; o.length < n && m < 110; m++) if (t.includes(m % 12)) o.push(m); return o; },
     };
   }
 
-  M.Orchester = { lade, baue, kapelle, STUECKE, PLATZ, KLANG, SATZ, stand: () => stand, bereit: () => stand >= 1, wennBereit: (f) => { if (stand >= 1) f(); else wartet.push(f); } };
+  M.Orchester = { lade, baue, pultbau, kapelle, staerke, ZIEL, STUECKE, PLATZ, KLANG, SATZ, stand: () => stand, bereit: () => stand >= 1, wennBereit: (f) => { if (stand >= 1) f(); else wartet.push(f); } };
 })();

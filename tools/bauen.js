@@ -300,6 +300,27 @@ const ANTEIL = [0.95, 0.9, 0.82, 0.75, 0.66, 0.9, 0.66, 0.55, 0.8, 0.5];   // so
 const VON = [7, 11, 13, 14, 15, 13, 15, 17, 14, 18], BIS = [17, 22, 25, 27, 29, 26, 29, 32, 27, 34];   // Zielbereich für die mittlere Zugzahl
 const KAPPE = 52, PATZER = 0.4;
 
+// Punkte für Bronze, Silber und Gold aus den gewonnenen Probepartien samt Abschlussfeuerwerk:
+// Gold erreichen rund drei von vier Partien, Bronze fast jede.
+const schluss = (L, s) => { const T = K.klon(s.S); T.mv = L.zg - s.n; K.finale(T, false); return T.punkte; };
+function schwellen(L, sp) {
+  const pk = sp.filter((s) => s.n <= L.zg).map((s) => schluss(L, s)).sort((x, y) => x - y), rund = (x) => Math.max(500, Math.round(x / 500) * 500), q = (a) => pk[Math.min(pk.length - 1, Math.floor(pk.length * a))];
+  const gold = rund(q(0.25) * 0.97), silber = rund(gold * 0.8), bronze = rund(gold * 0.6); return [bronze, silber, gold];
+}
+// Lösungen, die nach einer Regeländerung nicht mehr aufgehen, durch neue ersetzen: erst auf demselben Startbrett, sonst auf einem anderen
+function flicke(nr, L) {
+  const passt = (seed, pk) => { const t = B.pruefe(L, seed, pk); return t.ok && t.rest >= 1; };
+  const suche = (seed) => { for (const p of [0, 0.2, 0.4, 0.6]) { const e = B.partie(L, seed, L.zg - 1, { patzer: p }); if (e.ok) { const pk = K.packe(K.neu(L, seed, {}), e.ms); if (passt(seed, pk)) return [seed, pk]; } } return null; };
+  let n = 0; const lo = L.lo.map(([seed, pk]) => { if (passt(seed, pk)) return [seed, pk]; n++; let neu = suche(seed); for (let k = 0; !neu && k < 80; k++) neu = suche(nr * 1013 + k * 7331 + 700001); if (!neu) throw new Error('keine neue Lösung gefunden'); return neu; });
+  return { lo, n };
+}
+// Nur die Schwellen eines fertigen Levels neu bestimmen und kaputte Lösungen flicken. Dazu zum Vergleich: Goldanteil für geübte und für unaufmerksame Spieler
+function neueSchwellen(nr, L) {
+  const spiele = (p, ab) => { const li = []; for (let k = 0; k < 40; k++) { const seed = nr * 1009 + k * 9176 + ab, e = B.partie(L, seed, KAPPE, { patzer: p }); if (e.ok) li.push({ n: e.n, S: e.S }); } return li; };
+  const a = spiele(PATZER, 1), b = spiele(0.8, 5003), alt = L.st, fl = flicke(nr, L); L = Object.assign({}, L, { st: schwellen(L, a), lo: fl.lo }); const teil = (li, st, k) => { const g = li.filter((s) => s.n <= L.zg); return g.length ? g.filter((s) => schluss(L, s) >= st[k]).length / g.length : 0; };
+  const g = b.filter((s) => s.n <= L.zg); return { L, med: a.map((s) => s.n).sort((x, y) => x - y)[a.length >> 1], quote: a.filter((s) => s.n <= L.zg).length / 40, versuche: 0, kraft: 0, alt, geflickt: fl.n, gold: teil(a, L.st, 2), goldSchwach: teil(b, L.st, 2), bronzeSchwach: teil(b, L.st, 0), jeZug: g.length ? g.reduce((s, x) => s + x.S.punkte / x.n, 0) / g.length : 0 };
+}
+
 function baue(nr) {
   const p = (nr - 1) % 10, PROBEN = 40;
   let kraft = 1, bestes = null; const woran = {}, zaehl = (g) => { woran[g] = (woran[g] || 0) + 1; };
@@ -325,11 +346,7 @@ function baue(nr) {
     if (q > 41) { zaehl('Streuung'); kraft = Math.max(0.35, kraft * 0.93); continue; }
     const luft = nr <= 10 ? 5 : p === 0 ? 4 : p === 9 || p === 7 ? 1 : 2;
     L.zg = Math.max(8, q + luft);
-    // Punkte für Bronze, Silber und Gold: Was erreichen gewonnene Partien samt Abschlussfeuerwerk?
-    const pk = sp.filter((s) => s.n <= L.zg).map((s) => { const T = K.klon(s.S); T.mv = Math.min(L.zg - s.n, K.SCHLUSS); K.finale(T, false); return T.punkte; }).sort((x, y) => x - y);
-    const rund = (x) => { const s = x < 2000 ? 50 : x < 10000 ? 100 : 500; return Math.max(s, Math.round(x / s) * s); };
-    L.st = [0.28, 0.6, 0.88].map((a) => rund(pk[Math.min(pk.length - 1, Math.floor(pk.length * a))]));
-    for (let k = 1; k < 3; k++) if (L.st[k] < L.st[k - 1] * 1.12) L.st[k] = rund(L.st[k - 1] * 1.15);
+    L.st = schwellen(L, sp);
     // fünf Startwerte mit belegter Lösung, die noch mindestens einen Zug übrig lässt
     const lo = [];
     const nimm = (s) => {
@@ -353,10 +370,10 @@ function baue(nr) {
 }
 
 self.onmessage = (e) => {
-  const nr = e.data;
+  const { nr, L } = e.data;
   const t = Date.now();
   try {
-    const r = baue(nr);
+    const r = L ? neueSchwellen(nr, L) : baue(nr);
     postMessage({ nr, r, ms: Date.now() - t });
   } catch (x) { postMessage({ nr, fehler: String(x && x.stack || x) }); }
 };

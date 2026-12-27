@@ -300,23 +300,57 @@
   // Oberfläche
   Z.funke = (c) => { form(c, sternPfad(44, 18, 4, 0, 0.12), '#ffd23f', '#f28a1c', '#fff3b8', { raster: 0 }); fuell(c, sternPfad(17, 8, 4, 0, 0.1), '#fff'); };
   Z.stern = (c, an) => form(c, STERN, an ? '#ffc93c' : '#4a3d6a', an ? '#e58a10' : '#33285a', an ? '#fff0b0' : null);
-  /* Das erloschene Hölzchen als Lohn eines Levels: 0 normal, 1 Bronze, 2 Silber, 3 Gold */
+  /* Das Hölzchen als Lohn eines Levels: abgebrannt in 0 normal, 1 Bronze oder 2 Silber. 3 Gold ist ein ganzes Streichholz */
   const METALL = M.METALL = [
     { n: 'Normal', g: '#e7b56c', d: '#b97a38', h: '#ffeec4', k: '#4a3d5e', kd: '#2c2240', kh: '#8f80ab' },
-    { n: 'Bronze', g: '#d98a4a', d: '#8f4a1c', h: '#ffd0a0', k: '#b8682e', kd: '#74380f', kh: '#f5b27a' },
+    { n: 'Bronze', g: '#cf6f38', d: '#8a3a17', h: '#ffc79a', k: '#b8682e', kd: '#74380f', kh: '#f5b27a' },
     { n: 'Silber', g: '#cfd9ea', d: '#8391ad', h: '#ffffff', k: '#a9b6ce', kd: '#66738f', kh: '#f4f8ff' },
     { n: 'Gold', g: '#ffce3a', d: '#d18a0c', h: '#fff6c2', k: '#f0ab1c', kd: '#a8650a', kh: '#ffe98f' },
   ];
+  /* Verkohltes Stück eines Streichholzes: rau, wird dünner und endet in einem kleinen, eingefallenen Kopf.
+     ort(u) gibt die Mittellinie von der Brandkante (0) bis zur Spitze (1), len ihre Länge, r die halbe Dicke des Holzes.
+     Die Rauheit hängt am Abstand zur Spitze, damit nichts flimmert, während das Holz abbrennt. */
+  const KOHLE = { g: '#554b5b', d: '#322a39', h: '#a79db0' };
+  function kohle(ort, len, r) {
+    const N = Math.max(6, Math.min(90, Math.ceil(len / (r * 0.42)))), an = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, [x, y] = ort(u), [xa, ya] = ort(Math.max(0, u - 0.02)), [xb, yb] = ort(Math.min(1, u + 0.02)), l = Math.hypot(xb - xa, yb - ya) || 1, s = (1 - u) * len / r;
+      const ende = s < 0.8 ? Math.sqrt(Math.max(0, 1 - ((0.8 - s) / 0.8) ** 2)) : 1, h = (0.94 - 0.4 * Math.min(1, u * 1.25) + 0.3 * Math.exp(-(((s - 1.25) / 0.95) ** 2))) * ende, rau = (q) => (0.075 * Math.sin(s * 2.1 + q) + 0.06 * Math.sin(s * 4.7 + q * 2.3)) * ende * Math.min(1, u * 6);
+      an.push({ u, x, y, nx: (yb - ya) / l, ny: -(xb - xa) / l, a: r * (h + rau(1)), b: r * (h + rau(4)) });      // n zeigt zur Lichtseite
+    }
+    const p = new Path2D(); for (const e of an) p.lineTo(e.x + e.nx * e.a, e.y + e.ny * e.a); for (const e of an.slice().reverse()) p.lineTo(e.x - e.nx * e.b, e.y - e.ny * e.b); p.closePath();
+    const linie = (q, von, bis) => { const w = new Path2D(); let k = 0; for (const e of an) if (e.u >= von && e.u <= bis) { const m = q > 0 ? e.a : e.b, x = e.x + e.nx * m * q, y = e.y + e.ny * m * q; k++ ? w.lineTo(x, y) : w.moveTo(x, y); } return w; };
+    return { p, male(c) {
+      c.save(); c.clip(p); c.fillStyle = KOHLE.g; c.fill(p); strich(c, linie(-0.75, 0, 1), KOHLE.d, r * 0.62);
+      // Schwundrisse quer, abwechselnd von beiden Seiten
+      for (let k = 3, q = 0; k < N - 1; k += 3, q++) { const e = an[N - k], s = q % 2 ? 1 : -1, m = s > 0 ? e.a : e.b; strich(c, `M${e.x + e.nx * m * s} ${e.y + e.ny * m * s} L${e.x - e.nx * m * s * 0.15} ${e.y - e.ny * m * s * 0.15}`, KOHLE.d, r * 0.17); }
+      c.save(); c.setLineDash([r * 0.9, r * 0.75]); strich(c, linie(0.5, 0.1, 0.94), KOHLE.h, r * 0.17); c.restore(); c.restore();
+    } };
+  }
+  /* Abgebranntes Streichholz: gerades, kantiges Holz oder Metall, angesengter Rand, darüber dünne Kohle. Steht im Ursprung
+     und wächst nach oben. L: Länge, D: Dicke, m: Farben des heilen Teils, o: ab (Anteil heil), krumm, rand, schein (heller Saum) */
+  function brandholz(c, L, D, m, o) {
+    const r = D / 2, y = -L * o.ab, len = L * (1 - o.ab), rand = o.rand, holz = eck(-r, y, D, -y, D * 0.12);
+    const k = kohle((u) => [o.krumm * (1.15 * u * u - 0.15 * Math.sin(u * Math.PI)), y + D * 0.1 - (len + D * 0.1) * u], len, r);
+    c.save(); c.lineJoin = c.lineCap = 'round';
+    if (o.schein) { c.strokeStyle = `rgba(255,240,214,${o.schein})`; c.lineWidth = rand + 5; c.stroke(holz); c.stroke(k.p); }
+    c.strokeStyle = TUSCHE; c.lineWidth = rand; c.stroke(holz); c.stroke(k.p);
+    c.save(); c.clip(holz); c.fillStyle = m.g; c.fillRect(-r, y, D, -y); c.fillStyle = m.d; c.fillRect(r * 0.4, y, D, -y); c.fillStyle = m.h; c.fillRect(-r * 0.72, y, D * 0.13, -y - D * 0.3);
+    // angesengt: erst braun, dann schwarz, mit gezackter Kante
+    const g = c.createLinearGradient(0, y + D * 1.5, 0, y); g.addColorStop(0, 'rgba(120,58,22,0)'); g.addColorStop(0.55, 'rgba(112,54,24,.75)'); g.addColorStop(1, 'rgba(60,34,34,1)'); c.fillStyle = g; c.fillRect(-r, y, D, D * 1.5);
+    const f = (a, b) => `${a * r} ${y + b * D}`; fuell(c, `M${f(-1.2, -0.2)} L${f(-1.2, 0.5)} L${f(-0.7, 0.62)} L${f(-0.35, 0.28)} L${f(0.05, 0.42)} L${f(0.4, 0.82)} L${f(0.7, 0.4)} L${f(1.2, 0.55)} L${f(1.2, -0.2)}Z`, KOHLE.d);
+    c.restore(); k.male(c); c.restore();
+  }
   Z.endholz = (c, k) => {
-    const m = METALL[k || 0]; c.save(); c.rotate(0.42); c.translate(-2, 4);
-    // verkohlter, gekrümmter Kopf
-    form(c, P('M-9 -8 C-10 -22 -15 -32 -9 -44 C-5 -53 6 -54 10 -46 C13 -39 7 -35 7 -28 C7 -20 11 -16 11 -8Z'), m.k, m.kd, null, { rand: 9, raster: 0, v: 4 }); strich(c, 'M-3 -14 C-4 -24 -7 -32 -2 -42', m.kh, 3);
-    // Holz mit Gesicht
-    form(c, P('M-14 -10 L-8 -14 L-3 -9 L3 -14 L8 -9 L14 -13 V38 Q14 46 6 46 H-6 Q-14 46 -14 38Z'), m.g, m.d, null, { rand: 9, raster: 0, v: 5 }); strich(c, 'M-9 -4 V38', m.h, 3.4);
-    for (const s of [-1, 1]) strich(c, `M${s * 6 - 3} 13 q3 -4.5 6 0`, TUSCHE, 2.6); strich(c, 'M-4 20 Q0 25 4 20', TUSCHE, 2.6); c.globalAlpha = 0.5; for (const s of [-1, 1]) fuell(c, kreis(s * 9.5, 19, 2.4), '#ff7a6a'); c.globalAlpha = 1;
+    const m = METALL[k || 0]; c.save();
+    if (k === 3) {      // ganzes Holz mit heilem Zündkopf
+      c.rotate(0.42); c.translate(-2, 4); form(c, P('M-12 -26 H12 V38 Q12 46 4 46 H-4 Q-12 46 -12 38Z'), m.g, m.d, null, { rand: 9, raster: 0, v: 5 }); strich(c, 'M-7 -8 V38', m.h, 3.4);
+      const p = new Path2D(); p.ellipse(0, -31, 17, 20, 0, 0, TAU); form(c, p, m.k, m.kd, m.kh, { rand: 9, raster: 0, v: 5 }); glanz(c, -6, -39, 4, 7, 0.35, 0.9);
+      for (const s of [-1, 1]) strich(c, `M${s * 6 - 3} 13 q3 -4.5 6 0`, TUSCHE, 2.6); strich(c, 'M-4 20 Q0 25 4 20', TUSCHE, 2.6); c.globalAlpha = 0.5; for (const s of [-1, 1]) fuell(c, kreis(s * 9.5, 19, 2.4), '#ff7a6a'); c.globalAlpha = 1;
+    } else { c.translate(-28, 44); c.rotate(0.55); brandholz(c, 104, 16, m, { ab: 0.6, krumm: 9, rand: 7, schein: 0.4 }); }
     c.restore();
-    if (!k) { strich(c, 'M25 -36 q7 -6 1 -12 q-5 -5 2 -9', 'rgba(170,160,196,.8)', 3); }
-    if (k > 1) for (const [x, y, r] of k > 2 ? [[-26, -22, 9], [36, 8, 7], [-34, 26, 6]] : [[-26, -20, 7], [34, 12, 6]]) fuell(c, sternPfad(r, r * 0.3, 4, 0, 0.05), '#ffffff');
+    if (!k) strich(c, 'M40 -49 q7 -5 2 -10 q-5 -4 1 -8', 'rgba(170,160,196,.8)', 3);
+    if (k > 1) for (const [x, y, r] of k > 2 ? [[-26, -22, 9], [36, 8, 7], [-34, 26, 6]] : [[-28, 2, 8], [16, 24, 6]]) fuell(c, sternPfad(r, r * 0.3, 4, 0, 0.05), '#ffffff');
   };
   Z.rakete = Z.fw2; Z.frosch = Z.fw3; Z.boeller = Z.fw4; Z.rad = Z.fw5; Z.komet = Z.fw6; Z.nova = Z.fw7;
   Z.hand = (c) => form(c, P('M-8 -42 C0 -46 6 -42 7 -34 L9 -10 C20 -12 34 -8 34 4 C36 24 30 42 12 44 C-6 46 -16 34 -30 14 C-34 6 -26 0 -18 6 L-10 12 L-14 -34 C-14 -38 -12 -41 -8 -42Z'), '#fff4dc', '#dcb98a', null);
@@ -401,5 +435,5 @@
     c.strokeStyle = TUSCHE; c.lineWidth = 3; c.beginPath(); c.roundRect(9, 9, W - 18, H - 18, 7); c.stroke();
   }
 
-  M.Zeichnen = { Z, bild, leeren, fuelle, etikett, form, strich, fuell, glanz, kreis, eck, sternPfad, flamme, streichholz, schrift, KLANG, TUSCHE, PAPIER, UMRISS };
+  M.Zeichnen = { Z, bild, leeren, fuelle, etikett, form, strich, fuell, glanz, kreis, eck, sternPfad, flamme, streichholz, brandholz, kohle, schrift, KLANG, TUSCHE, PAPIER, UMRISS };
 })(self);

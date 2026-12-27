@@ -367,6 +367,8 @@
       if (g.r > 0 && g.t === t && (t !== 'farbe' || g.c === c)) { g.r--; ev(R, at, 'ziel', { t, i, c: c == null ? -1 : c, r: g.r }); return; }
     }
   }
+  // Ein Stein zählt 20 Punkte, mit jeder Stufe der Kettenreaktion die Hälfte mehr, höchstens das Dreifache
+  const RESTPUNKTE = 2000, FWPUNKTE = 500, STEINPUNKTE = 20, kette = (k) => Math.min(3, 1 + 0.5 * Math.max(0, k - 1));
   function punkte(R, at, i, p) { R.S.punkte += p; if (p >= 100) ev(R, at, 'punkte', { i, p }); }
 
   /* art: 'm' Stein auf dem Feld ist Teil eines Treffers, 'n' Treffer nebenan, 'x' Feuer (Feuerwerk, Glut, Werkzeug) */
@@ -401,7 +403,7 @@
         return;
       }
       z.it = null;
-      S.punkte += 10 * Math.min(6, 1 + S.kasc);
+      S.punkte += STEINPUNKTE * kette(S.kasc);
       ev(R, at, 'weg', { i, id: it.id, c: it.c, t: it.t, art });
       zielTreffer(R, at, 'farbe', i, it.c);
       if (it.t) {
@@ -603,7 +605,7 @@
       if (j < 0) return;
       R.ziel.add(j);
       ev(R, t0, 'sprung', { i, j, last: last || 0 });
-      const t1 = t0 + 430;
+      const t1 = t0 + 560;
       ev(R, t1, 'landung', { j });
       if (last) planFn(R, t1, (t2) => { wirkung(R, j, last, t2, {}, 0); });
       else plan(R, t1, j, 'x', ++S.wid, -1);
@@ -1033,11 +1035,17 @@
     else if (B.sp && !imRegen(S, a)) planFn(R, 0, (t) => { if (S.z[a].it === B) zuenden(R, a, B, t, { f: A.k === 0 ? A.c : -1 }); });
     return [b, a];
   }
+  // Halt ausserhalb der Kettenreaktion: Funkt der Spieler hier rein, brennt sein Zug gleich ab
+  function* halt(R) { R.von = null; R.offen = true; yield; if (R.von) yield* schrittweise(R, R.von); }
+  // Die Hindernisse sind dran. Wer währenddessen weiterspielt, löst danach die nächste Runde Hindernisse aus.
+  function* hindernisse(R) {
+    for (let n = -1; !gewonnen(R.S) && n !== (R.funken || 0);) { n = R.funken || 0; rundenende(R); yield* halt(R); yield* schrittweise(R, null); }
+  }
   function* zugLauf(R, m) {
     const S = R.S;
     S.kasc = 0;
     yield* schrittweise(R, ansetzen(R, m));
-    if (!gewonnen(S)) { rundenende(R); yield; yield* schrittweise(R, null); }
+    yield* hindernisse(R);
     abschluss(R);
   }
 
@@ -1050,16 +1058,17 @@
 
   /* Derselbe Zug zum Mitspielen: weiter() liefert die Phasen bis zum nächsten Halt, am Ende null.
      Bei jedem Halt darf der Spieler mit funke(m) einen weiteren Zug einwerfen. Er kostet einen Zug, führt aber
-     die Kettenreaktion samt Punktefaktor weiter, und die Hindernisse kommen für beide Züge nur einmal dran. */
-  function ablauf(S, m) {
-    const R = lauf(S, true), g = m.wz ? werkzeugLauf(R, m.wz, m.o || {}) : zugLauf(R, m);
-    let aus = false; R.funken = 0;
+     die Kettenreaktion samt Punktefaktor weiter. Ist das Level schon geschafft, zählt er zusätzlich als übriger Zug.
+     Im Schlussfeuerwerk geht das auch ohne übrigen Zug weiter, höchstens zwölf Mal. */
+  function ablauf(S, m) { const R = lauf(S, true); return mitspiel(R, m.wz ? werkzeugLauf(R, m.wz, m.o || {}) : zugLauf(R, m)); }
+  function mitspiel(R, g) {
+    const S = R.S; let aus = false; R.funken = 0;
     return {
       weiter() { if (aus) return null; aus = !!g.next().done; const ph = R.ph; R.ph = []; R.ev = null; return ph; },
-      darf: (z) => !aus && !!R.offen && S.mv > 0 && !gewonnen(S) && erlaubt(S, z),
+      darf: (z) => !aus && !!R.offen && (S.mv > 0 || (S.fest != null && R.funken < 12)) && erlaubt(S, z),
       funke(z) {
-        const n = ++R.funken; S.punkte += 100 * n;
-        R.ph.push({ p: 'funkt', n, i: z.b == null ? z.a : z.b, s: S.punkte, mv: S.mv - 1 });
+        const n = ++R.funken, p = 100 * n + (gewonnen(S) && S.mv > 0 ? RESTPUNKTE : 0); if (S.mv <= 0) S.mv = 1; if (S.fest != null) S.punkte = S.fest += p; else S.punkte += p;
+        R.ph.push({ p: 'funkt', n, i: z.b == null ? z.a : z.b, s: S.punkte, mv: S.mv - 1, plus: p });
         R.von = ansetzen(R, z);
       },
     };
@@ -1112,8 +1121,7 @@
     }
     yield* schrittweise(R, von);
     // Hat der Spieler reingefunkt, war das ein echter Zug: Dann sind auch die Hindernisse dran
-    if (R.funken && !gewonnen(S)) { rundenende(R); yield; yield* schrittweise(R, null); }
-    if (R.funken) { abschluss(R); return; }
+    if (R.funken) { yield* hindernisse(R); abschluss(R); return; }
     if (gewonnen(S)) S.status = 'sieg'; else { S.status = 'spiel'; spielbar(R); if (gewonnen(S)) S.status = 'sieg'; }
   }
   // Wirkung eines Werkzeugs ab Zeit t0 innerhalb der offenen Phase
@@ -1185,30 +1193,30 @@
     ev(R, at, 'wandel', { i: q, id: it.id, s: sp, von });
   }
 
-  const SCHLUSS = 18;      // so viele übrige Züge zünden höchstens im Abschlussfeuerwerk
-  const RESTPUNKTE = 500, FWPUNKTE = 200;
-  // Abschlussfeuerwerk: übrige Züge werden zu Raketen (nur Schau).
+  // Abschlussfeuerwerk: Jeder übrige Zug wird zu einem Feuerwerk und bringt starke Punkte.
   // Punkte gibt es fest: je übrigen Zug und je Feuerwerk, das beim Sieg noch auf dem Brett liegt. Der Zufall zählt nicht mit.
-  function finale(S, rec) {
-    const R = lauf(S, rec);
-    S.ziele = []; S.fest = S.punkte;
+  function finale(S, rec) { const R = lauf(S, rec); for (const _ of finaleLauf(R)) { /* ohne Halt durchspielen */ } return R.ph; }
+  // dasselbe zum Mitspielen: Wer reinfunkt, zündet einen der übrigen Züge selber und bekommt die Funkpunkte dazu
+  function schluss(S) { const R = lauf(S, true); return mitspiel(R, finaleLauf(R)); }
+  function* finaleLauf(R) {
+    const S = R.S;
+    const alle = S.mv; S.ziele = []; S.fest = S.punkte + FWPUNKTE * S.z.filter((z) => z && z.it && z.it.sp && !z.cov).length; let nachher = 0;
+    if (alle) yield* halt(R);
     for (let k = 0; k < 6; k++) {
-      const m = Math.min(S.mv, 6);
+      const m = Math.min(S.mv, Math.max(4, Math.ceil(alle / 4)));
       const da = []; for (let q = 0; q < S.z.length; q++) if (S.z[q] && S.z[q].it && S.z[q].it.sp && !S.z[q].cov) da.push(q);
-      if (!m && !da.length) break;
-      if (!k) S.fest += FWPUNKTE * da.length;
+      if (!m && (!da.length || nachher++)) break; // nach dem letzten Zug nur noch eine Runde, sie bringt keine Punkte mehr
       phaseAuf(R, 'hit');
-      for (let j = 0; j < m; j++) { zaubere(R, [RH, RV, BOELLER][ri(S, 3)], j * 90, -2); S.mv--; S.fest += RESTPUNKTE; ev(R, j * 90, 'restzug', { mv: S.mv, s: S.fest }); }
-      ev(R, m * 90 + 260, 'ende', {}); phaseZu(R);
+      for (let j = 0; j < m; j++) { zaubere(R, [RH, RV, BOELLER][ri(S, 3)], j * 90, -2); S.mv--; S.fest += RESTPUNKTE; ev(R, j * 90, 'restzug', { mv: S.mv, s: S.fest, p: (alle - S.mv) * RESTPUNKTE }); }
+      ev(R, m * 90 + 260, 'ende', {}); phaseZu(R); yield* halt(R);
       phaseAuf(R, 'hit');
       let q2 = 0;
       for (let q = 0; q < S.z.length; q++) { const it = S.z[q] && S.z[q].it; if (it && it.sp && !S.z[q].cov) { const qq = q; planFn(R, 70 * q2++, (t) => { if (S.z[qq].it === it) zuenden(R, qq, it, t, {}); }); } }
       abarbeiten(R); ev(R, R.ende + 60, 'ende', {}); phaseZu(R);
       fallen(R);
-      aufloesen(R, null);
+      yield* halt(R); yield* schrittweise(R, null);
     }
     S.punkte = S.fest;
-    return R.ph;
   }
 
   // Lösungen kompakt: zwei Zeichen je Zug (Feld, Richtung 0 Tipp / 1 rechts / 2 unten)
@@ -1227,5 +1235,5 @@
     return o;
   };
 
-  M.Kern = { SP, SCHLUSS, DECKEL, GLUT, ZEI, neu, klon, zug, ablauf, werkzeug, finale, zuege, erlaubt, greifbar, beweglich, farbe, gruppen, lohn, gewonnen, statik, packe, entpacke, imRegen, nachbarn, wandZwischen, zielfeld, rnd, ri };
+  M.Kern = { SP, RESTPUNKTE, FWPUNKTE, STEINPUNKTE, kette, DECKEL, GLUT, ZEI, neu, klon, zug, ablauf, werkzeug, finale, schluss, zuege, erlaubt, greifbar, beweglich, farbe, gruppen, lohn, gewonnen, statik, packe, entpacke, imRegen, nachbarn, wandZwischen, zielfeld, rnd, ri };
 })(typeof self !== 'undefined' ? self : this);

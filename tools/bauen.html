@@ -3,18 +3,18 @@
 <style>body{font:15px/1.5 system-ui;margin:24px;max-width:1100px}table{border-collapse:collapse;font-size:12px}td,th{padding:2px 8px;border-bottom:1px solid #ddd;text-align:left}#st{font-weight:600}</style>
 <h1>Level bauen</h1>
 <p>Entwirft Level, spielt sie Probe und schreibt <code>js/level-daten.js</code>. Braucht <code>python tools/serve.py</code>.<br>
-Nur bestimmte Level neu bauen: <code>?nur=11-20</code>. Danach immer <a href="pruefer.html">pruefer.html</a> öffnen.</p>
+Nur bestimmte Level neu bauen: <code>?nur=11-20</code>. Level behalten, nur kaputte Lösungen ersetzen und die Punkte für Bronze, Silber und Gold neu bestimmen: <code>?sterne=1</code>. Danach immer <a href="pruefer.html">pruefer.html</a> öffnen.</p>
 <p id="st">…</p><table id="t"><tr><th>Level</th><th>Züge</th><th>Median</th><th>Quote</th><th>Ziele</th><th>Versuche</th><th>ms</th></tr></table>
 <script src="../js/texte.js"></script><script src="../js/level-daten.js"></script>
 <script>
-const q = new URLSearchParams(location.search), nur = q.get('nur');
+const q = new URLSearchParams(location.search), nur = q.get('nur'), sterne = q.get('sterne');
 let li = Array.from({ length: 300 }, (_, k) => k + 1);
 if (nur) { const s = new Set(); nur.split(',').forEach((x) => { const [a, b] = x.split('-').map(Number); for (let k = a; k <= (b || a); k++) s.add(k); }); li = li.filter((n) => s.has(n)); }
 const erg = {}, fehl = [], alt = (window.Matchle.LEVEL || []).slice(), t0 = Date.now();
 const soll = li.length, N = Math.min(soll, Math.max(1, (navigator.hardwareConcurrency || 4) - 4)); let offen = soll;
 window.FERTIG = false; window.STATUS = () => ({ fertig: window.FERTIG, offen, fehl, s: (Date.now() - t0) / 1000 | 0 });
 li.reverse();
-for (let k = 0; k < N; k++) { const w = new Worker('bauen.js'); const los = () => { const n = li.pop(); if (n) w.postMessage(n); else w.terminate(); }; w.onmessage = (e) => { fertig(e.data); los(); }; w.onerror = (e) => { fehl.push(['worker', e.message]); }; los(); }
+for (let k = 0; k < N; k++) { const w = new Worker('bauen.js'); const los = () => { const n = li.pop(); if (n) w.postMessage({ nr: n, L: sterne ? alt[n - 1] : null }); else w.terminate(); }; w.onmessage = (e) => { fertig(e.data); los(); }; w.onerror = (e) => { fehl.push(['worker', e.message]); }; los(); }
 function fertig(d) {
   offen--; erg[d.nr] = d;
   if (d.fehler || !d.r) fehl.push([d.nr, d.fehler || 'kein Entwurf gefunden']);

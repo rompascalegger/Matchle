@@ -5,14 +5,14 @@
   const $ = (s, w) => (w || document).querySelector(s), $$ = (s, w) => [...(w || document).querySelectorAll(s)];
   const LV = M.LEVEL, MAX = LV.length, WERKZEUG = M.POWERUPS.filter((p) => p.art === 'wz'), START = M.POWERUPS.filter((p) => p.art === 'st');
   const bildEl = (n, a, g) => `<canvas data-bild="${n}${a == null ? '' : ':' + a}" data-g="${g || 48}" aria-hidden="true"></canvas>`;
-  const STERN = bildEl('stern', 1, 26), zahl = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '’');
+  const STERN = bildEl('stern', 1, 26), zahl = M.zahl;
   const EN = M.ENDLOS, ENDPREIS = Object.fromEntries(EN.laden);
 
   // ---------- Spielstand ----------
   const SCHL = 'matchle.v1';
   /* st: Sterne je geschafftem Level (0 bis 3) · pk: bestes Ergebnis je Level · s: Sterne zum Ausgeben · el: Rekord im Endlos-Level
      lt, lm: Lautstärke von Geräuschen und Musik, 0 bis 10 */
-  const NEU = () => ({ lvl: 1, st: {}, pk: {}, s: 5, el: null, inv: {}, ver: {}, lt: 8, lm: 6, ruhig: matchMedia('(prefers-reduced-motion: reduce)').matches, tut: {}, frei: {} });
+  const NEU = () => ({ lvl: 1, st: {}, pk: {}, s: 5, se: 0, el: null, inv: {}, ver: {}, lt: 8, lm: 6, ruhig: matchMedia('(prefers-reduced-motion: reduce)').matches, tut: {}, frei: {} });
   // Spielstände der ersten Fassung: Funken werden zu Sternen, An/Aus wird zu Lautstärke
   function umzug(r) {
     if (r.s == null) { r.s = Object.values(r.st || {}).reduce((x, y) => x + y, 0) + Math.round((r.f || 0) / 25); if (r.ton === false) r.lt = 0; if (r.mus === false) r.lm = 0; }
@@ -20,6 +20,8 @@
   }
   let sp = NEU();
   try { const r = JSON.parse(localStorage.getItem(SCHL)); if (r && r.lvl >= 1) sp = Object.assign(sp, umzug(r)); } catch (e) { /* leerer oder kaputter Spielstand: neu anfangen */ }
+  // Reicht ein früherer Bestwert nach neuen Schwellen für mehr, gibt es die Sterne nachträglich
+  for (const nr in sp.pk) { const L = M.LEVEL[nr - 1], n = L ? L.st.filter((g) => sp.pk[nr] >= g).length : 0; if (n > (sp.st[nr] || 0)) { sp.s += n - (sp.st[nr] || 0); sp.st[nr] = n; } }
   const merke = () => { try { localStorage.setItem(SCHL, JSON.stringify(sp)); } catch (e) { /* privater Modus: Spielstand gilt nur für diese Sitzung */ } };
   const hab = (id) => sp.inv[id] || 0, gib = (id, n) => { sp.inv[id] = hab(id) + n; };
   const offen = (p) => sp.lvl >= p.ab;
@@ -27,7 +29,7 @@
 
   // ---------- Schirmwechsel: Papier, das wegbrennt ----------
   let schirmName = 'regal';
-  function zeige(n) { schirmName = n; for (const s of ['regal', 'schachtel', 'spiel']) $('#' + s).hidden = s !== n; }
+  function zeige(n) { schirmName = n; document.body.classList.remove('finale'); for (const s of ['regal', 'schachtel', 'spiel']) $('#' + s).hidden = s !== n; }
   let rauschen = null, brennt = false;
   function brandFeld(w, h) {
     const g = 9, p = []; for (let i = 0; i < 3; i++) { const n = g * (1 << i) + 2; p.push([n, Float32Array.from({ length: n * n }, () => Math.random())]); }
@@ -79,13 +81,14 @@
 
   // ---------- Eine Schachtel ----------
   const GRUND = ['#3a1230', '#33203a', '#102f3c', '#1f1640', '#14264f', '#2c1546'];
-  B.Z.holzchen = (c, an) => {      // an: 0 frisch, 2 dran, ab 10 abgebrannt
+  const blinken = (c) => { for (const [x, y, r] of [[-24, -40, 8], [22, 52, 7]]) { const p = new Path2D(); for (let q = 0; q < 8; q++) { const t = q * Math.PI / 4, l = q % 2 ? r * 0.28 : r; p.lineTo(x + Math.sin(t) * l, y - Math.cos(t) * l); } B.fuell(c, p, '#ffffff'); } };
+  B.Z.holzchen = (c, an) => {      // an: 0 frisch, 2 dran, 10 bis 12 abgebrannt, 13 ganz aus Gold
     c.save(); c.scale(0.72, 0.72); c.translate(0, 8);
-    if (an >= 10) {      // abgebrannt, je nach Punkten in Holz, Bronze, Silber oder Gold
-      const m = M.METALL[an - 10], kopf = 'M0 24 C0 -8 -9 -30 3 -62 C7 -74 2 -84 -6 -88'; B.strich(c, 'M0 108 V20', B.TUSCHE, 25); B.strich(c, 'M0 108 V26', m.d, 15); B.strich(c, 'M-2.5 108 V26', m.g, 10); B.strich(c, 'M-4.5 106 V30', m.h, 3.6); B.strich(c, kopf, B.TUSCHE, 22); B.strich(c, kopf, m.kd, 12); B.strich(c, 'M-1 20 C-1 -8 -10 -30 2 -62 C6 -74 1 -84 -6 -87', m.k, 8); B.strich(c, 'M-3 6 C-5 -14 -9 -32 0 -58', m.kh, 2.6);
-      if (an > 11) for (const [x, y, r] of [[-22, -40, 8], [20, 52, 7]]) { const p = new Path2D(); for (let q = 0; q < 8; q++) { const t = q * Math.PI / 4, l = q % 2 ? r * 0.28 : r; p.lineTo(x + Math.sin(t) * l, y - Math.cos(t) * l); } B.fuell(c, p, '#ffffff'); }
+    if (an >= 10 && an < 13) {      // abgebrannt, je nach Punkten in Holz, Bronze oder Silber
+      c.save(); c.translate(0, 114); B.brandholz(c, 206, 17, M.METALL[an - 10], { ab: 0.62, krumm: 13, rand: 9 }); c.restore();
+      if (an > 11) blinken(c);
     }
-    else { B.strich(c, 'M0 108 V-50', B.TUSCHE, 25); B.strich(c, 'M0 108 V-50', '#dd9f52', 15); B.strich(c, 'M-2.5 108 V-50', '#f0bd74', 10); B.strich(c, 'M-4.5 106 V-44', '#ffe6b4', 3.6); B.strich(c, 'M3 84 V52 M2 30 V6 M4 -10 V-24', 'rgba(140,82,34,.55)', 1.8); const p = new Path2D(); p.ellipse(0, -66, 18, 24, 0, 0, Math.PI * 2); B.form(c, p, '#e23b3f', '#a3182c', '#ff8d7e', { rand: 9 }); B.glanz(c, -6, -75, 4, 7, 0.35, 0.8); if (an === 2) B.flamme(c, 0, -86, 1.45); }
+    else { const g = an === 13 ? M.METALL[3] : null; B.strich(c, 'M0 108 V-50', B.TUSCHE, 25); B.strich(c, 'M0 108 V-50', g ? g.d : '#dd9f52', 15); B.strich(c, 'M-2.5 108 V-50', g ? g.g : '#f0bd74', 10); B.strich(c, 'M-4.5 106 V-44', g ? g.h : '#ffe6b4', 3.6); if (!g) B.strich(c, 'M3 84 V52 M2 30 V6 M4 -10 V-24', 'rgba(140,82,34,.55)', 1.8); const p = new Path2D(); p.ellipse(0, -66, 18, 24, 0, 0, Math.PI * 2); B.form(c, p, g ? g.k : '#e23b3f', g ? g.kd : '#a3182c', g ? g.kh : '#ff8d7e', { rand: 9 }); B.glanz(c, -6, -75, 4, 7, 0.35, 0.8); if (an === 2) B.flamme(c, 0, -86, 1.45); if (g) blinken(c); }
     c.restore();
   };
   function schachtel(b) {
@@ -99,7 +102,7 @@
   // ---------- Karten ----------
   const kEl = $('#karte'); let zuTun = null, davor = null;
   function karte(html, o) { o = o || {}; davor = document.activeElement; kEl.innerHTML = `<div class="karte ${o.breit ? 'breit' : ''}" style="--rahmen:${o.rahmen || 'var(--rot)'}">${html}</div>`; kEl.classList.add('auf'); zuTun = o.zu || null; B.fuelle(kEl); geld(); const k = $('.knopf.haupt', kEl) || $('.knopf', kEl); if (k) k.focus({ preventScroll: true }); kEl.scrollTop = 0; }
-  function karteZu(still) { kEl.classList.remove('auf'); kEl.innerHTML = ''; const f = zuTun; zuTun = null; if (davor && davor.isConnected) davor.focus({ preventScroll: true }); if (f && !still) f(); }
+  function karteZu(still) { M.Feier.stopp(); kEl.classList.remove('auf', 'feier'); kEl.innerHTML = ''; const f = zuTun; zuTun = null; if (davor && davor.isConnected) davor.focus({ preventScroll: true }); if (f && !still) f(); }
 
   // Welche Hindernisse stecken in einem Level?
   function drin(L) { const s = new Set(L.d.map((e) => (e[0] === 'mauerR' || e[0] === 'mauerU' ? 'mauer' : e[0]))); s.delete('schluessel'); if (L.band) s.add('band'); if (L.tor) s.add('tor'); if (L.regen) s.add('regen'); if (L.maul) s.add('maulwurf'); return M.SCHACHTELN.map((x) => x.h).filter((h) => s.has(h)); }
@@ -115,7 +118,7 @@
     karte(`<button type="button" class="knopf klein zu" data-tu="karteZu" aria-label="Schliessen">✕</button><h2>Level ${nr}</h2><p>${s.n}, ${L.zg} Züge${sp.pk[nr] ? `. Bestwert ${zahl(sp.pk[nr])}` : ''}</p>
       ${erst ? `<div class="neukarte">${bildEl('_', s.h, 96)}<div><small>Neues Hindernis</small><h3>${h.n}</h3><p>${h.t}</p></div></div>` : ''}
       <div class="reihe">${L.ziele.map((z) => `<div class="ziel" title="${zielName(z)}">${zielBild(z)}<b>${z[1]}</b></div>`).join('')}</div>
-      <div class="stufen">${[1, 2, 3].map((k) => `<div class="${(sp.st[nr] || 0) >= k ? 'da' : ''}">${bildEl('endholz', k, 44)}<span>${zahl(L.st[k - 1])}</span></div>`).join('')}</div>
+      <div class="stufen">${[1, 2, 3].map((k) => `<div class="${(sp.st[nr] || 0) >= k ? 'da' : ''}">${bildEl('endholz', k, 44)}<span>${zahl(L.st[k - 1])}</span></div>`).join('')}</div><p>Jeder übrige Zug bringt am Schluss ${zahl(K.RESTPUNKTE)} Punkte.</p>
       ${st.length ? `<h4>Starthilfen</h4><div class="start">${st.map((p) => `<button type="button" class="wz ${hab(p.id) ? '' : 'null'} ${gewaehlt.has(p.id) ? 'an' : ''}" data-tu="starthilfe" data-a="${p.id}" aria-pressed="${gewaehlt.has(p.id)}" title="${p.n}: ${p.t}" aria-label="${p.n}: ${p.t}">${bildEl(p.id, null, 52)}<em>${hab(p.id) || preisEl(p.p)}</em></button>`).join('')}</div><p id="starttext" style="min-height:1.4em"></p>` : ''}
       <div class="reihe"><button type="button" class="knopf haupt gross" data-tu="anzuenden" data-a="${nr}">Anzünden</button></div>`, { rahmen: B.KLANG[s.f].g });
   }
@@ -138,11 +141,11 @@
     sp1 = Object.assign(partie, { alt: null, wz: [], zaehl: 0, fertig: false, stufe: 0, pz: 0 });
     return brennwechsel(() => {
       zeige('spiel'); document.documentElement.style.setProperty('--grund', grund); $('#titel').textContent = titel; hinweis(''); standBauen(); zieleBauen(); kofferBauen();
-      V.setzeHolz({ a: 1, ziel: 1, lebt: true, zg: S.mv, voll: S.mv, fr: 0, metall: 0 }); V.lade(S); zuegeSetzen(S.mv); V.sperren(true); haken(); T.szene({ was: partie.endlos ? 'endlos' : 'level', nr: partie.nr }); T.spannung({ fort: 0, knapp: false });
+      V.setzeHolz({ a: 1, ziel: 1, lebt: true, zg: S.mv, voll: S.mv, fr: 0, metall: 0 }); V.lade(S); zuegeSetzen(S.mv); V.sperren(true); haken(); T.szene({ was: partie.endlos ? 'endlos' : 'level', nr: partie.nr }); T.spannung({ knapp: false });
     }, papier).then(() => V.regne()).then(async () => {
       const lauf = sp1; if (!lauf || lauf.S !== S) return;
       for (const id of hilfen) { if (!hab(id)) continue; gib(id, -1); merke(); const ph = K.werkzeug(S, id, {}, true); await V.spiele(ph); if (sp1 !== lauf) return; zuegeSetzen(S.mv); }
-      if (hilfen.includes('extraholz')) sp1.L0 = S.mv; lehre(); zieleStand(); ruhe();
+      if (hilfen.includes('extraholz')) sp1.L0 = S.mv; zieleStand(); const p = V.holPuffer(); if (p) return ziehe(p); lehre(); ruhe();
     });
   }
   function haken() {
@@ -151,14 +154,14 @@
     H.schirm = (n) => { if (n > 0) hinweis(`Der Schirm hält noch <b>${n} ${n === 1 ? 'Zug' : 'Züge'}</b>.`); };
     H.neuesFeuerwerk = (s) => { const id = M.FWNAME[s]; if (sp1 && !sp1.fertig && !sp1.endlos && !sp.tut['fw' + id]) { sp.tut['fw' + id] = 1; merke(); hinweis(`<b>${M.PU[id].n}!</b> ${M.PU[id].t} Antippen oder tauschen zündet.`, 9000); } };
   }
-  function zuegeSetzen(n) { const e = $('#zuege'); e.textContent = n; e.classList.toggle('knapp', n <= 5); if (sp1) { const g = Math.max(sp1.L0 || sp1.L.zg, n); V.setzeHolz({ ziel: Math.min(1, n / g), zg: n, voll: g }); if (sp1.endlos) kofferPreise(n); if (!sp1.fertig) { const z = sp1.S.ziele, soll = z.reduce((s, x) => s + x.n, 0), da = z.reduce((s, x) => s + Math.max(0, x.r), 0); T.spannung({ fort: sp1.endlos ? Math.min(1, sp1.S.el.n / 25) : soll ? 1 - da / soll : 0, knapp: n <= 5 && n > 0 }); } } }
+  function zuegeSetzen(n) { const e = $('#zuege'); e.textContent = n; e.classList.toggle('knapp', n <= 5); if (sp1) { const g = Math.max(sp1.L0 || sp1.L.zg, n); V.setzeHolz({ ziel: Math.min(1, n / g), zg: n, voll: g }); if (sp1.endlos) kofferPreise(n); if (!sp1.fertig) { T.spannung({ knapp: n <= 5 && n > 0 }); } } }
 
   // ---------- Punktestand: zählt sichtbar hoch, die Leiter zeigt Bronze, Silber und Gold ----------
   const ORT = [0, 40, 70, 100];     // Bronze, Silber und Gold stehen fest auf der Leiter, dazwischen läuft der Balken verschieden schnell
   function leiter(n, st) { let k = 0; while (k < 3 && n >= st[k]) k++; if (k === 3) return 100; const von = k ? st[k - 1] : 0; return ORT[k] + (ORT[k + 1] - ORT[k]) * (n - von) / (st[k] - von); }
   function standBauen() {
     const l = sp1, st = l.L.st; $('#stand').classList.toggle('endlos', !!l.endlos);
-    $('#stand').innerHTML = `<b id="punkte">0</b><div class="leiter"><i></i>${l.endlos ? '' : [1, 2, 3].map((k) => `<span data-stufe="${k}" style="left:${ORT[k]}%" title="${M.METALL[k].n} ab ${zahl(st[k - 1])} Punkten">${bildEl('endholz', k, 30)}</span>`).join('')}</div>${l.endlos ? '<small id="bisZug"></small>' : ''}`; B.fuelle($('#stand')); punkteMalen(0);
+    $('#stand').innerHTML = `<b id="punkte">0</b><div class="leiter"><i></i>${l.endlos ? '' : [1, 2, 3].map((k) => `<span data-stufe="${k}" style="left:${ORT[k]}%" title="${M.METALL[k].n} ab ${zahl(st[k - 1])} Punkten">${bildEl('endholz', k, 30)}<small>${zahl(st[k - 1])}</small></span>`).join('')}</div>${l.endlos ? '<small id="bisZug"></small>' : ''}`; B.fuelle($('#stand')); punkteMalen(0);
   }
   function punkteMalen(n) {
     const l = sp1; if (!l) return; l.pz = n; $('#punkte').textContent = zahl(n); const st = l.L.st;
@@ -169,7 +172,7 @@
   let zaehlt = 0;
   function punkteBis(n) { if (!sp1) return; sp1.pziel = n; if (!zaehlt) zaehlt = requestAnimationFrame(zaehlen); }
   function zaehlen() { zaehlt = 0; const l = sp1; if (!l || l.pziel == null) return; const d = l.pziel - l.pz; if (!d) return; punkteMalen(Math.abs(d) < 6 ? l.pziel : Math.round(l.pz + d * 0.14 + Math.sign(d) * 4)); zaehlt = requestAnimationFrame(zaehlen); }
-  function punktFlug(x, y) { const r = $('#punkte').getBoundingClientRect(); if (r.width) E.flug({ x1: x, y1: y, x2: r.left + r.width / 2, y2: r.top + r.height / 2, bx: E.zuf(-60, 60), d: 460, g: 5, spur: '#ffd76a', spurr: 9, dicht: 2 }); }
+  function punktFlug(x, y) { const r = $('#punkte').getBoundingClientRect(); if (r.width) E.flug({ x1: x, y1: y, x2: r.left + r.width / 2, y2: r.top + r.height / 2, bx: E.zuf(-60, 60), eigen: 1, d: 460, g: 5, spur: '#ffd76a', spurr: 9, dicht: 2 }); }
   let hUhr = 0; function hinweis(t, ms) { clearTimeout(hUhr); $('#hinweis').innerHTML = !t || t.startsWith('<span') ? t : `<span>${t}</span>`; if (ms) hUhr = setTimeout(() => { if ($('#hinweis').innerHTML && !(sp1 && sp1.wz.length)) $('#hinweis').innerHTML = ''; }, ms); }
 
   // Ziele oben: Anzeige läuft den fliegenden Bildchen hinterher
@@ -178,7 +181,7 @@
   function zielMalen(i) { const e = $(`[data-z="${i}"]`); if (!e) return; const n = Math.max(0, sp1.z[i].zeig); $('b', e).textContent = n || '✓'; e.classList.toggle('voll', !n); }
   function zielFlug(e, x, y, [bn]) {
     if (!sp1) return; const lauf = sp1, i = lauf.z.findIndex((z) => z.t === e.t && (e.t !== 'farbe' || z.c === e.c)); if (i < 0) return; const el = $(`[data-z="${i}"] canvas`); if (!el) return; const r = el.getBoundingClientRect(), { f } = V.mitte(), s = Math.round(60 * Math.min(2, devicePixelRatio || 1));
-    E.flug({ x1: x, y1: y, x2: r.left + r.width / 2, y2: r.top + r.height / 2, bx: E.zuf(-90, 90), by: E.zuf(20, 90), d: 520 + E.zuf(0, 160), warte: 90, g1: f * 1.15, g2: r.width * 1.1, g: f, bg: s * 1.5, bild: B.bild(bn, s), ease: (t) => t * t * (3 - 2 * t) * 0.6 + t * t * 0.4, spur: e.t === 'farbe' ? M.FARBEN[e.c].f : '#ffd76a', spurr: 9, dicht: 1, fertig: () => { if (sp1 !== lauf) return; const z = lauf.z[i]; if (z.zeig > 0) z.zeig--; zielMalen(i); const q = $(`[data-z="${i}"]`); if (q) { q.classList.remove('hupf'); void q.offsetWidth; q.classList.add('hupf'); } T.spiel(z.zeig ? 'ziel' : 'zielvoll'); E.funken(r.left + r.width / 2, r.top + r.height / 2, '#ffd76a', z.zeig ? 4 : 26, z.zeig ? 150 : 330); if (!z.zeig) V.freue(1.6); } });
+    E.flug({ x1: x, y1: y, x2: r.left + r.width / 2, y2: r.top + r.height / 2, bx: E.zuf(-90, 90), by: E.zuf(20, 90), eigen: 1, d: 520 + E.zuf(0, 160), warte: 90, g1: f * 1.15, g2: r.width * 1.1, g: f, bg: s * 1.5, bild: B.bild(bn, s), ease: (t) => t * t * (3 - 2 * t) * 0.6 + t * t * 0.4, spur: e.t === 'farbe' ? M.FARBEN[e.c].f : '#ffd76a', spurr: 9, dicht: 1, fertig: () => { if (sp1 !== lauf) return; const z = lauf.z[i]; if (z.zeig > 0) z.zeig--; zielMalen(i); const q = $(`[data-z="${i}"]`); if (q) { q.classList.remove('hupf'); void q.offsetWidth; q.classList.add('hupf'); } T.spiel(z.zeig ? 'ziel' : 'zielvoll'); E.funken(r.left + r.width / 2, r.top + r.height / 2, '#ffd76a', z.zeig ? 4 : 26, z.zeig ? 150 : 330); if (!z.zeig) V.freue(1.6); } });
   }
 
   async function ziehe(m) {
@@ -202,7 +205,7 @@
     else if (l.nr === 2 && z === 0) hinweis('Oben brennt dein Holz: <b>Jeder Zug</b> kostet ein Stück. Punkte machen das Hölzchen zu Bronze, Silber oder Gold.', 9000);
     else if (l.nr === 3 && z === 0) hinweis('Unten liegt dein Koffer. Das <b>Zündholz</b> trifft ein beliebiges Feld und kostet keinen Zug.', 9000);
     else if (l.nr === 4 && z === 0) hinweis('Tausch zwei Feuerwerke miteinander. Zusammen wirken <b>beide zugleich</b>.', 9000);
-    else if (!t.funkt && l.nr >= 2 && z >= 2 && S.kasc >= 2) { t.funkt = 1; merke(); hinweis('Du kannst <b>reinfunken</b>: Wisch schon während der Kettenreaktion, dann läuft sie mit mehr Punkten weiter.', 9000); }
+    else if (!t.funkt && l.nr >= 2 && z >= 2 && S.kasc >= 2) { t.funkt = 1; merke(); hinweis('Du kannst <b>reinfunken</b>: Wisch mitten in der Kettenreaktion, dein Zug zündet sofort und bringt Extrapunkte.', 9000); }
   }
 
   // ---------- Koffer ----------
@@ -232,7 +235,7 @@
   }
   function waehleDazu(p) { const da = sp1.wz[0]; wzWahl(da && passen(da, p) ? [da, p] : [p]); if (da && !passen(da, p) && da !== p && p.id !== 'feder' && da.id !== 'feder') hinweis(`${da.n} und ${p.n} lassen sich nicht verbinden. Jetzt gewählt: <b>${p.n}</b>.`, 3500); }
   async function setzeEin(o) {
-    const l = sp1; if (!l || !l.wz.length || V.gesperrt() || l.fertig) return; const li = l.wz; o = o || {};
+    const l = sp1; if (!l || !l.wz.length || l.fertig) return; if (V.gesperrt()) return V.sofort(() => setzeEin(o)); const li = l.wz; o = o || {};
     if (l.endlos ? l.S.mv <= preis(li[0].id) : li.some((p) => !hab(p.id))) return wzWahl([]); clearTimeout(ruheUhr);
     if (l.endlos) { l.S.mv -= preis(li[0].id); zuegeSetzen(l.S.mv); } else { li.forEach((p) => gib(p.id, -1)); merke(); } wzWahl([]);
     if (li[0].id === 'feder') { l.S = l.alt; l.alt = null; V.sperren(true); V.zurueck(l.S); T.spiel('glut'); zuegeSetzen(l.S.mv); punkteBis(l.S.punkte); l.z.forEach((z, i) => { z.zeig = l.S.ziele[i].r; zielMalen(i); }); kofferBauen(); setTimeout(() => { if (sp1 === l) { V.sperren(false); ruhe(); } }, 420); return; }
@@ -243,26 +246,52 @@
 
   // ---------- Ende eines Levels ----------
   function schluss(l) { l.fertig = true; clearTimeout(ruheUhr); V.sperren(true); V.hooks.zug = null; V.setzeWerkzeug(null); l.wz = []; T.spannung({ knapp: false }); }
+  const rechnung = (li, summe) => `<table class="rechnung">${li.filter((x) => x[1] > 0).map(([n, p]) => `<tr><td>${n}</td><td>${zahl(p)}</td></tr>`).join('')}<tr class="summe"><td>Punkte</td><td>${zahl(summe)}</td></tr></table>`;
   async function sieg(l) {
-    schluss(l); V.freue(9); const { x, y, f } = V.mitte(), L = l.L;
-    await V.pause(420); if (sp1 !== l) return; hinweis(''); T.spiel('sieg'); V.wort('Abgebrannt!', '#ffc93c', 1.8); E.konfetti(x - f * 4, y + f * 3, 40, -1.1, 900); E.konfetti(x + f * 4, y + f * 3, 40, -2.04, 900); await V.pause(1150); if (sp1 !== l) return;
-    if (l.S.mv || l.S.z.some((z) => z && z.it && z.it.sp)) { l.S.mv = Math.min(l.S.mv, K.SCHLUSS); const ph = K.finale(l.S, true); await V.spiele(ph); if (sp1 !== l) return; V.sperren(true); }
-    const pk = l.S.punkte, st = L.st.filter((g) => pk >= g).length; punkteBis(pk); V.setzeHolz({ lebt: false, metall: st }); const hs = V.holzSpitze(); E.rauch(hs.x, hs.y, 26, 6); if (st) { E.blitz(hs.x, hs.y, 60, M.METALL[st].h, 0.5); E.funken(hs.x, hs.y, M.METALL[st].h, 26, 320); } await V.pause(620); if (sp1 !== l) return;
+    schluss(l); if (l.S.mv > 0) V.hooks.zug = () => {}; V.freue(9); const { x, y, f } = V.mitte(), L = l.L; // reinfunken geht bis zum letzten übrigen Zug
+    // Erst rechnen und speichern, dann feiern: Wer während des Schlussfeuerwerks geht, behält den Sieg
+    const uebrig = l.S.mv, imSpiel = l.S.punkte, feuer = uebrig || l.S.z.some((z) => z && z.it && z.it.sp), probe = K.klon(l.S); if (feuer) K.finale(probe, false);
+    const stufe = (p) => L.st.filter((g) => p >= g).length, sicher = probe.punkte; let pk = sicher, st = stufe(pk);
     // Lohn: neue Sterne, beim Wiederholen immerhin einer ab Bronze
-    const erst = sp.st[l.nr] == null, alt = sp.st[l.nr] || 0, best = sp.pk[l.nr] || 0, lohn = Math.max(0, st - alt) || (!erst && st ? 1 : 0); sp.s += lohn; sp.st[l.nr] = Math.max(alt, st); sp.pk[l.nr] = Math.max(best, pk); sp.ver[l.nr] = 0;
+    const erst = sp.st[l.nr] == null, alt = sp.st[l.nr] || 0, best = sp.pk[l.nr] || 0, lohnVon = () => Math.max(0, st - alt) || (!erst && st ? 1 : 0); let lohn = 0;
+    const verbuche = () => { sp.s += lohnVon() - lohn; lohn = lohnVon(); sp.st[l.nr] = Math.max(alt, st); sp.pk[l.nr] = Math.max(best, pk); }; verbuche(); sp.ver[l.nr] = 0; sp.se = (sp.se || 0) + 1;
     const neu = []; if (l.nr === sp.lvl) { sp.lvl = l.nr + 1; for (const p of M.POWERUPS) if (p.ab === sp.lvl && !sp.frei[p.id]) { sp.frei[p.id] = 1; gib(p.id, 3); neu.push(p); } }
     const fertig = l.nr % 10 === 0 && erst; let extra = ''; if (fertig) { const w = [...WERKZEUG, ...START].filter(offen).sort(() => Math.random() - 0.5).slice(0, 3); w.forEach((p) => gib(p.id, 1)); extra = `<h4>Schachtel leer gebrannt! Zur Belohnung:</h4><div class="mini">${w.map((p) => bildEl(p.id, null, 38).replace('<canvas', `<canvas title="${p.n}"`)).join('')}</div>`; } merke();
-    T.szene({ was: 'regal', warte: 2.4 }); const letzt = l.nr >= MAX, b = Math.floor((l.nr - 1) / 10), m = M.METALL;
-    karte(`<h2>Level ${l.nr} geschafft</h2><div class="lohnholz m${st}">${bildEl('endholz', st, 170)}</div><h3 class="metall">${st ? `Hölzchen in ${m[st].n}` : 'Sauber abgebrannt'}</h3><div class="sterne">${[1, 2, 3].map((k) => bildEl('stern', k <= st ? 1 : 0, 56)).join('')}</div>
-      <div class="ergebnis"><span>Punkte <b>${zahl(pk)}</b></span><span>${best && pk > best ? '<b>Neuer Bestwert</b>' : `Bestwert <b>${zahl(Math.max(best, pk))}</b>`}</span></div>${st < 3 ? `<p>Noch ${zahl(L.st[st] - pk)} Punkte bis ${m[st + 1].n}.</p>` : ''}${lohn ? `<div class="beute">+${lohn} ${STERN}</div>` : ''}${neu.map((p) => `<div class="neukarte">${bildEl(p.id, null, 96)}<div><small>Neu im Koffer, 3 Stück geschenkt</small><h3>${p.n}</h3><p>${p.t}</p></div></div>`).join('')}${extra}${letzt ? '<p>Das war das letzte Holz. Alle 300 Level sind geschafft!</p>' : ''}<div class="reihe">${letzt ? '<button type="button" class="knopf haupt gross" data-tu="regal">Zum Regal</button>' : fertig ? `<button type="button" class="knopf haupt gross" data-tu="schachtel" data-a="${b + 1}">Nächste Schachtel</button>` : `<button type="button" class="knopf haupt gross" data-tu="level" data-a="${l.nr + 1}">Weiter</button>`}<button type="button" class="knopf" data-tu="level" data-a="${l.nr}">Nochmal</button></div>`, { rahmen: st ? m[st].g : 'var(--rot)' });
-    $$('.sterne canvas').forEach((e, k) => { if (k < st) { e.classList.add('rein'); e.style.animationDelay = 0.45 + k * 0.3 + 's'; setTimeout(() => { if (e.isConnected) T.spiel('stern', k); }, 580 + k * 300); } });
+    // Höhepunkt: Zeitlupe und Lichtblitz beim letzten Ziel, dann Fanfare und Konfetti aus beiden Ecken
+    V.zeitlupe(0.35, 520); E.aufblitzen(0.55, '#fff0b0'); E.ruettel(14); E.ring(x, y, f * 5.5, '#ffd76a', { b: 14, d: 0.7 }); T.spiel('geschafft');
+    await V.pause(420); if (sp1 !== l) return; hinweis(''); T.spiel('sieg'); V.wort('Geschafft!', '#ffc93c', 1.8); M.Feier.konfetti(90, null, true); for (const q of [-1, 1]) E.konfetti(x + q * f * 4, y + f * 3, 40, -1.57 - q * 0.47, 900); await V.pause(1150); if (sp1 !== l) return;
+    if (feuer) { document.body.classList.add('finale'); await V.spieleFinale(K.schluss(l.S)); document.body.classList.remove('finale'); if (sp1 !== l) return; V.sperren(true); V.hooks.zug = null; if (l.S.punkte > pk) { pk = l.S.punkte; st = stufe(pk); verbuche(); merke(); } }
+    punkteBis(pk); V.setzeHolz(st === 3 ? { lebt: false, metall: 3, ziel: 1 } : { lebt: false, metall: st }); const hs = V.holzSpitze(); if (st < 3) E.rauch(hs.x, hs.y, 26, 6); if (st) { E.blitz(hs.x, hs.y, 60, M.METALL[st].h, 0.5); E.funken(hs.x, hs.y, M.METALL[st].h, 26, 320); } await V.pause(620); if (sp1 !== l) return;
+    T.szene({ was: 'regal', warte: 5 }); const letzt = l.nr >= MAX, b = Math.floor((l.nr - 1) / 10), m = M.METALL, lob = [['Geschafft!', 'Durchgebrannt!', 'Level gelöscht!'], ['Gut gemacht!', 'Heisse Sache!', 'Weiter so!'], ['Glänzend!', 'Starke Leistung!', 'Funkelnd!'], ['Grandios!', 'Goldrichtig!', 'Meisterhaft!']][st];
+    karte(`<h2 class="lob">${lob[Math.floor(Math.random() * lob.length)]}</h2><p class="unter">Level ${l.nr} geschafft${sp.se > 1 ? ` <b class="serie">${sp.se} Siege in Folge</b>` : ''}</p><div class="lohnholz m${st}">${bildEl('endholz', st, 170)}</div><h3 class="metall">${st ? `Hölzchen in ${m[st].n}` : 'Sauber abgebrannt'}</h3><div class="sterne">${[1, 2, 3].map((k) => bildEl('stern', k <= st ? 1 : 0, 56)).join('')}</div>
+      ${rechnung([['Im Spiel', imSpiel], [`${uebrig} ${uebrig === 1 ? 'Zug' : 'Züge'} übrig × ${zahl(K.RESTPUNKTE)}`, uebrig * K.RESTPUNKTE], ['Feuerwerke auf dem Brett', sicher - imSpiel - uebrig * K.RESTPUNKTE], ['Reingefunkt', pk - sicher]], pk)}
+      <div class="ergebnis"><span class="bestwert">${best && pk > best ? '<b class="rekord">Neuer Bestwert</b>' : `Bestwert <b>${zahl(Math.max(best, pk))}</b>`}</span></div>${st < 3 ? `<p>Noch ${zahl(L.st[st] - pk)} Punkte bis ${m[st + 1].n}.</p>` : ''}${lohn ? `<div class="beute">+${lohn} ${STERN}</div>` : ''}${neu.map((p) => `<div class="neukarte">${bildEl(p.id, null, 96)}<div><small>Neu im Koffer, 3 Stück geschenkt</small><h3>${p.n}</h3><p>${p.t}</p></div></div>`).join('')}${extra}${letzt ? '<p>Das war das letzte Holz. Alle 300 Level sind geschafft!</p>' : ''}<div class="reihe">${letzt ? '<button type="button" class="knopf haupt gross" data-tu="regal">Zum Regal</button>' : fertig ? `<button type="button" class="knopf haupt gross" data-tu="schachtel" data-a="${b + 1}">Nächste Schachtel</button>` : `<button type="button" class="knopf haupt gross" data-tu="level" data-a="${l.nr + 1}">Weiter</button>`}<button type="button" class="knopf" data-tu="level" data-a="${l.nr}">Nochmal</button></div>`, { rahmen: st ? m[st].g : 'var(--rot)' });
+    feiere(st, best && pk > best);
+  }
+  /* Die Siegkarte baut sich Schlag für Schlag auf: Hölzchen, Sterne, Rechnung, Lohn. Dahinter drehen sich Strahlen,
+     davor platzen Raketen. Ein Tipp auf die Karte zeigt sofort alles, die Knöpfe gehen jederzeit. */
+  function feiere(st, rekordNeu) {
+    const k = $('.karte', kEl), F = M.Feier, farbe = st ? M.METALL[st].g : '#ff8a3c', da = () => k.isConnected && !k.classList.contains('sofort'), um = (ms, f) => setTimeout(() => { if (da()) f(); }, ms), ort = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    kEl.classList.add('feier'); kEl.style.setProperty('--strahl', farbe); if (sp.ruhig) { k.classList.add('sofort'); T.spiel('stern', Math.max(0, st - 1)); return; }
+    const zeig = (e, ms) => { if (e) { e.classList.add('kommt'); e.style.animationDelay = ms + 'ms'; } }, holz = $('.lohnholz', k), sterne = $$('.sterne canvas', k), zeilen = $$('.rechnung tr', k), werte = zeilen.map((z) => +z.lastChild.textContent.replace(/\D/g, '')); let t = 420;
+    $('.lohnholz canvas', k).style.animation = 'einschlag .34s cubic-bezier(.5, 0, .9, .6) both 80ms'; um(t, () => { const [x, y] = ort(holz); T.spiel('stempel'); k.classList.add('rumms'); F.stoss(x, y, farbe, 40, 420); }); zeig($('.metall', k), t + 60);
+    t += 380; sterne.forEach((e, q) => { if (q < st) { e.classList.add('rein'); e.style.animationDelay = t + 'ms'; um(t + 130, () => { const [x, y] = ort(e); T.spiel('stern', q); F.stoss(x, y, '#ffd23f', 18 + q * 12, 240 + q * 90); }); t += 360; } });
+    // Farbe des Himmels nach Metall, bei Gold am meisten
+    if (st === 3) um(t - 180, () => { F.konfetti(130, ['#ffce3a', '#fff6c2', '#f0ab1c', '#ffe98f', '#ffffff']); }); else F.konfetti(50);
+    for (let q = 0; q < [2, 4, 6, 11][st]; q++) F.rakete([farbe, '#ff5fa2', '#6cc6ff', '#8fe07a', '#ffd23f'][q % 5], 500 + q * (st === 3 ? 330 : 480) + Math.random() * 200);
+    // Rechnung: Zeile um Zeile, jede Zahl zählt hoch, die Summe am längsten
+    t += 60; zeilen.forEach((z, q) => { const summe = q === zeilen.length - 1, d = summe ? 700 : 260, feld = z.lastChild; zeig(z, t); feld.textContent = '0'; um(t, () => { const t0 = performance.now(), u = setInterval(() => { const a = da() ? Math.min(1, (performance.now() - t0) / d) : 1; feld.textContent = zahl(werte[q] * (1 - Math.pow(1 - a, 2))); if (a < 1) T.spiel('tick', a); else { clearInterval(u); if (summe && da()) { z.classList.add('satt'); T.spiel('stempel'); } } }, 33); }); t += d + 60; });
+    zeig($('.ergebnis', k), t); zeig($('.ergebnis + p', k), t + 120); if (rekordNeu) um(t + 80, () => { T.spiel('bestwert'); const [x, y] = ort($('.bestwert', k)); F.stoss(x, y, '#ff5fa2', 34, 330); });
+    t += rekordNeu ? 420 : 160; const beute = $('.beute', k); if (beute) { zeig(beute, t); um(t + 120, () => { T.spiel('kauf'); const [x, y] = ort(beute); F.stoss(x, y, '#ffd23f', 24, 260); }); t += 300; }
+    um(t, () => { const h = $('.knopf.haupt', k); if (h) h.classList.add('lockt'); });
+    k.addEventListener('click', (e) => { if (!e.target.closest('button') && da()) { k.classList.add('sofort'); zeilen.forEach((z, q) => { z.lastChild.textContent = zahl(werte[q]); }); } });
   }
   async function verloren(l) {
-    schluss(l); V.setzeHolz({ lebt: false }); T.spiel('aus'); const p = V.holzSpitze(); E.rauch(p.x, p.y, 40, 10); await V.pause(800); if (sp1 !== l) return; T.szene({ was: 'ruhe', warte: 1.8 });
+    schluss(l); V.holPuffer(); l.seAlt = sp.se; sp.se = 0; merke(); V.setzeHolz({ lebt: false }); T.spiel('aus'); const p = V.holzSpitze(); E.rauch(p.x, p.y, 40, 10); await V.pause(800); if (sp1 !== l) return; T.szene({ was: 'ruhe', warte: 1.8 });
     const fehlt = l.S.ziele.filter((g) => g.r > 0).map((g) => `<div class="ziel">${zielBild([g.t, 0, g.c])}<b>${g.r}</b></div>`).join(''), kostet = 3 + 2 * (l.mehr || 0);
-    karte(`<h2>Holz abgebrannt</h2><p>Das hat noch gefehlt:</p><div class="reihe">${fehlt}</div><div class="reihe"><button type="button" class="knopf haupt" data-tu="mehr" data-a="${kostet}" ${sp.s < kostet ? 'disabled' : ''}>5 Züge für ${kostet} Sterne</button><button type="button" class="knopf" data-tu="nochmal" data-a="${l.nr}">Nochmal versuchen</button></div><div class="reihe"><button type="button" class="knopf klein" data-tu="schachtel" data-a="${Math.floor((l.nr - 1) / 10)}">Zur Schachtel</button></div><div class="beute">${STERN}<b data-geld></b></div>`, { rahmen: '#50466b' });
+    karte(`<h2>Holz abgebrannt</h2><p>${zahl(l.S.punkte)} Punkte gesammelt. Das hat noch gefehlt:</p><div class="reihe">${fehlt}</div><div class="reihe"><button type="button" class="knopf haupt" data-tu="mehr" data-a="${kostet}" ${sp.s < kostet ? 'disabled' : ''}>5 Züge für ${kostet} Sterne</button><button type="button" class="knopf" data-tu="nochmal" data-a="${l.nr}">Nochmal versuchen</button></div><div class="reihe"><button type="button" class="knopf klein" data-tu="schachtel" data-a="${Math.floor((l.nr - 1) / 10)}">Zur Schachtel</button></div><div class="beute">${STERN}<b data-geld></b></div>`, { rahmen: '#50466b' });
   }
-  async function mehrZuege(kostet) { const l = sp1; if (!l || sp.s < kostet) return; sp.s -= kostet; l.mehr = (l.mehr || 0) + 1; merke(); karteZu(true); l.fertig = false; haken(); T.szene({ was: 'level', nr: l.nr }); V.setzeHolz({ lebt: true }); await V.spiele(K.werkzeug(l.S, 'sanduhr', {}, true)); if (sp1 === l) await danach(l); }
+  async function mehrZuege(kostet) { const l = sp1; if (!l || sp.s < kostet) return; sp.s -= kostet; l.mehr = (l.mehr || 0) + 1; sp.se = l.seAlt || 0; merke(); karteZu(true); l.fertig = false; haken(); T.szene({ was: 'level', nr: l.nr }); V.setzeHolz({ lebt: true }); await V.spiele(K.werkzeug(l.S, 'sanduhr', {}, true)); if (sp1 === l) await danach(l); }
   function rekord(l) { const p = l.S.punkte, neu = p > (sp.el ? sp.el.p : 0); if (neu) { sp.el = { p, z: l.zaehl }; merke(); } return neu; }
   async function endlosAus(l) {
     schluss(l); V.setzeHolz({ lebt: false }); T.spiel('aus'); const p = V.holzSpitze(), alt = sp.el ? sp.el.p : 0; E.rauch(p.x, p.y, 40, 10); await V.pause(900); if (sp1 !== l) return; const neu = rekord(l); if (!neu) T.szene({ was: 'ruhe', warte: 1.8 });
@@ -271,7 +300,9 @@
 
   function verlassen() {
     const l = sp1; if (!l) return regal();
-    const raus = () => { if (l.endlos) rekord(l); else if (l.zaehl && !l.fertig) { sp.ver[l.nr] = (sp.ver[l.nr] || 0) + 1; merke(); } sp1 = null; clearTimeout(ruheUhr); if (l.endlos) regal(); else schachtel(Math.floor((l.nr - 1) / 10)); };
+    const raus = () => { if (l.endlos) rekord(l); else if (l.zaehl && !l.fertig) { sp.ver[l.nr] = (sp.ver[l.nr] || 0) + 1; sp.se = 0; merke(); } sp1 = null; clearTimeout(ruheUhr); if (l.endlos) regal(); else schachtel(Math.floor((l.nr - 1) / 10)); };
+    // Ziel erreicht, aber es brennt noch: Rest vorholen, damit der Sieg gespeichert ist, dann gehen
+    if (!l.endlos && !l.fertig && K.gewonnen(l.S)) { V.sofort(() => {}); const u = setInterval(() => { if (l.fertig || sp1 !== l) { clearInterval(u); if (sp1 === l) raus(); } }, 16); return; }
     if (l.zaehl && !l.fertig) karte(`<h2>${l.endlos ? 'Partie beenden?' : 'Level verlassen?'}</h2><p>${l.endlos ? 'Deine Punkte zählen für den Rekord.' : 'Dein Fortschritt in diesem Level geht verloren.'}</p><div class="reihe"><button type="button" class="knopf haupt" data-tu="karteZu">Weiterspielen</button><button type="button" class="knopf" data-tu="raus">${l.endlos ? 'Beenden' : 'Verlassen'}</button></div>`); else raus(); verlassen.raus = raus;
   }
 
@@ -279,12 +310,13 @@
   function laden() { const li = [...WERKZEUG, ...START]; karte(`<button type="button" class="knopf klein zu" data-tu="karteZu" aria-label="Schliessen">✕</button><h2>Laden</h2><div class="beute" style="justify-content:flex-start">${STERN}<b data-geld></b></div><p>Sterne gibt es für Bronze, Silber und Gold. Wiederholst du ein Level und schaffst mindestens Bronze, kommt nochmals einer dazu.</p><div class="liste">${li.map((p) => { const o = offen(p); return `<div class="eintrag ${o ? '' : 'dunkel'}">${bildEl(p.id, null, 64)}<div><h3>${p.n}${o ? ` × ${hab(p.id)}` : ''}</h3><p>${o ? p.t : `Kommt mit Level ${p.ab} in den Koffer.`}</p>${o ? `<button type="button" class="knopf klein" data-tu="kauf" data-a="${p.id}" ${sp.s < p.p ? 'disabled' : ''}>${STERN}${p.p}</button>` : ''}</div></div>`; }).join('')}</div>`, { breit: 1, rahmen: 'var(--senf)', zu: () => { if (schirmName === 'spiel' && sp1) kofferBauen(); } }); }
   function handbuch(teil) {
     teil = teil || 'fw'; const da = Math.ceil(Math.min(sp.lvl, MAX) / 10);
-    const f = teil === 'k' ? M.KOMBI.map(([x, y, t]) => `<div class="eintrag paar">${bildEl(x, null, 56)}${bildEl(y, null, 56)}<div><h3>${M.PU[x].n} + ${M.PU[y].n}</h3><p>${t}</p></div></div>`) : teil === 'h' ? M.SCHACHTELN.map((s, i) => { const h = M.HINDERNIS[s.h], o = i < da; return `<div class="eintrag ${o ? '' : 'dunkel'}">${bildEl('_', s.h, 64)}<div><small>Ab Level ${i * 10 + 1}</small><h3>${o ? h.n : 'Noch verpackt'}</h3><p>${o ? h.t : `Steckt in Schachtel ${i + 1}.`}</p></div></div>`; }) : M.POWERUPS.filter((p) => p.art === teil).map((p) => { const o = teil === 'fw' || offen(p); return `<div class="eintrag ${o ? '' : 'dunkel'}">${bildEl(p.id, null, 64)}<div><small>${p.form || 'Ab Level ' + p.ab}</small><h3>${p.n}</h3><p>${p.t}</p></div></div>`; });
+    const P = [['Stein', `${K.STEINPUNKTE}`], ['Stein in der Kette, Stufe 2 / 3 / 4 / ab 5', [2, 3, 4, 5].map((k) => K.STEINPUNKTE * K.kette(k)).join(' / ')], ['Neues Feuerwerk', '30 bis 180'], ['Hindernis beschädigt oder zerstört', '20 bis 300'], ['Reingefunkt, 1. / 2. / 3. Mal, auch im Schlussfeuerwerk', '100 / 200 / 300'], ['Feuerwerk, das beim Sieg noch auf dem Brett liegt', zahl(K.FWPUNKTE)], ['Jeder übrige Zug beim Sieg', zahl(K.RESTPUNKTE)]];
+    const f = teil === 'p' ? [`<table class="rechnung breit">${P.map(([n, p]) => `<tr><td>${n}</td><td>${p}</td></tr>`).join('')}</table>`] : teil === 'k' ? M.KOMBI.map(([x, y, t]) => `<div class="eintrag paar">${bildEl(x, null, 56)}${bildEl(y, null, 56)}<div><h3>${M.PU[x].n} + ${M.PU[y].n}</h3><p>${t}</p></div></div>`) : teil === 'h' ? M.SCHACHTELN.map((s, i) => { const h = M.HINDERNIS[s.h], o = i < da; return `<div class="eintrag ${o ? '' : 'dunkel'}">${bildEl('_', s.h, 64)}<div><small>Ab Level ${i * 10 + 1}</small><h3>${o ? h.n : 'Noch verpackt'}</h3><p>${o ? h.t : `Steckt in Schachtel ${i + 1}.`}</p></div></div>`; }) : M.POWERUPS.filter((p) => p.art === teil).map((p) => { const o = teil === 'fw' || offen(p); return `<div class="eintrag ${o ? '' : 'dunkel'}">${bildEl(p.id, null, 64)}<div><small>${p.form || 'Ab Level ' + p.ab}</small><h3>${p.n}</h3><p>${p.t}</p></div></div>`; });
     const r = (id, n) => `<button type="button" class="knopf klein" data-tu="handbuch" data-a="${id}" aria-pressed="${teil === id}">${n}</button>`;
-    karte(`<button type="button" class="knopf klein zu" data-tu="karteZu" aria-label="Schliessen">✕</button><h2>Handbuch</h2><div class="reiter">${r('fw', 'Feuerwerk')}${r('k', 'Kombinationen')}${r('wz', 'Werkzeuge')}${r('st', 'Starthilfen')}${r('h', 'Hindernisse')}</div>${teil === 'fw' ? '<p>Drei gleiche brennen ab, ab vier gibt jede Form ein Feuerwerk. Z-Formen ohne Dreierreihe zünden, wenn du sie selber legst. Antippen zündet das Feuerwerk. <b>Glut</b> bleibt drei Züge auf den Feldern deines letzten Treffers liegen: Wird dort wieder etwas geräumt, brennt die ganze zusammenhängende Glut ab.</p>' : teil === 'k' ? '<p>Tausch zwei Feuerwerke miteinander, dann wirken beide zugleich. Werkzeuge verbindest du im Koffer: Tipp zwei nacheinander an, sie treffen denselben Ort.</p>' : ''}<div class="liste">${f.join('')}</div>`, { breit: 1, rahmen: 'var(--petrol)' });
+    karte(`<button type="button" class="knopf klein zu" data-tu="karteZu" aria-label="Schliessen">✕</button><h2>Handbuch</h2><div class="reiter">${r('fw', 'Feuerwerk')}${r('k', 'Kombinationen')}${r('wz', 'Werkzeuge')}${r('st', 'Starthilfen')}${r('h', 'Hindernisse')}${r('p', 'Punkte')}</div>${teil === 'fw' ? '<p>Drei gleiche brennen ab, ab vier gibt jede Form ein Feuerwerk. Z-Formen ohne Dreierreihe zünden, wenn du sie selber legst. Antippen zündet das Feuerwerk. <b>Glut</b> bleibt drei Züge auf den Feldern deines letzten Treffers liegen: Wird dort wieder etwas geräumt, brennt die ganze zusammenhängende Glut ab.</p>' : teil === 'k' ? '<p>Tausch zwei Feuerwerke miteinander, dann wirken beide zugleich. Werkzeuge verbindest du im Koffer: Tipp zwei nacheinander an, sie treffen denselben Ort.</p>' : teil === 'p' ? '<p>Über dem Brett siehst du bei jedem Treffer, was er bringt. Die Punkte entscheiden über Bronze, Silber und Gold.</p>' : ''}<div class="liste">${f.join('')}</div>`, { breit: 1, rahmen: 'var(--petrol)' });
   }
   function optionen() { const laut = (k, n) => `<label class="schalter"><span>${n}</span><input type="range" min="0" max="10" step="1" value="${sp[k]}" data-laut="${k}"></label>`, z = (k, n, t) => `<div class="schalter"><span>${n}</span><button type="button" class="knopf klein ${sp[k] ? 'haupt' : ''}" data-tu="schalte" data-a="${k}" aria-pressed="${!!sp[k]}">${sp[k] ? 'An' : 'Aus'}</button></div>`; karte(`<button type="button" class="knopf klein zu" data-tu="karteZu" aria-label="Schliessen">✕</button><h2>Optionen</h2>${laut('lm', 'Musik')}${laut('lt', 'Geräusche')}${z('ruhig', 'Weniger Bewegung')}<div class="schalter"><span>Spielstand löschen</span><button type="button" class="knopf klein" data-tu="loeschen">Löschen</button></div>`); }
-  function anwenden() { T.setze(sp.lt, sp.lm); E.ruhig = sp.ruhig; document.body.classList.toggle('ruhig', sp.ruhig); }
+  function anwenden() { T.setze(sp.lt, sp.lm); E.ruhig = sp.ruhig; M.Feier.ruhe(sp.ruhig); document.body.classList.toggle('ruhig', sp.ruhig); }
 
   // ---------- Klicks ----------
   const TU = {
