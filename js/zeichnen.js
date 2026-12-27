@@ -133,6 +133,49 @@
     strich(c, 'M-10 -4 q4 -5 8 0 M4 -4 q4 -5 8 0', TUSCHE, 3.6); strich(c, 'M-9 6 Q1 16 11 6', TUSCHE, 3.8); fuell(c, kreis(-14, 5, 3.6), '#ff9d86'); fuell(c, kreis(16, 5, 3.6), '#ff9d86');
   };
 
+  // Pfeil vom Mittelpunkt nach oben, für alles, was Strahlen schiesst
+  const pfeil = (c, w, l, b, g, d) => { c.save(); c.rotate(w); form(c, P(`M${-b} -8 V${-l + 17} H${-b - 9} L0 ${-l} L${b + 9} ${-l + 17} H${b} V-8Z`), g, d, null, { rand: 8, raster: 0, v: 4 }); c.restore(); };
+  const gesicht = (c, x, y) => { strich(c, `M${x - 9} ${y - 3} q3.5 -5 7 0 M${x + 2} ${y - 3} q3.5 -5 7 0`, TUSCHE, 3.2); strich(c, `M${x - 6} ${y + 5} Q${x} ${y + 11} ${x + 6} ${y + 5}`, TUSCHE, 3.2); };
+  Z.fw8 = (c) => {          // Winkelblitz: zwei Pfeile im rechten Winkel
+    c.translate(-17, 17); for (const w of [0, Math.PI / 2]) pfeil(c, w, 62, 10, '#ff7a1f', '#c93a12'); form(c, kreis(0, 0, 19), '#ffd23f', '#e08a10', '#fff3b8', { rand: 8 }); gesicht(c, 0, 0);
+  };
+  Z.fw9 = (c) => {          // Dreizack
+    c.translate(0, 12); for (const w of [-Math.PI / 2, 0, Math.PI / 2]) pfeil(c, w, w ? 47 : 60, 9, '#23a7a0', '#0f6a6c'); form(c, kreis(0, 0, 19), '#c9f6e6', '#6cc9b4', null, { rand: 8 }); gesicht(c, 0, 0);
+  };
+  Z.fw10 = (c) => {         // Schwärmer: Zickzackrohr mit brennendem Ende
+    const d = 'M-36 24 L-16 -12 L4 24 L26 -14'; strich(c, d, TUSCHE, 31); strich(c, d, '#a350c9', 21); strich(c, 'M-37 19 L-17 -17 M3 19 L24 -18', '#dc9cf0', 5); for (const [x, y, w] of [[-26, 6, 0.55], [-6, 6, -0.55], [15, 5, 0.55]]) { c.save(); c.translate(x, y); c.rotate(w); fuell(c, eck(-11, -4, 22, 8, 2), '#ffd23f'); c.restore(); } flamme(c, 34, -28, 0.8);
+  };
+  Z.fw11 = (c) => { for (const s of [-1, 1]) { c.save(); c.translate(s * 21, s * 5); c.scale(0.7, 0.86); Z.fw2(c); c.restore(); } };          // Zwillingsrakete
+  Z.fw12 = (c) => {         // Feuerschlange
+    const d = 'M-36 30 C-8 48 -4 24 -14 10 C-26 -8 -4 -20 8 -8 C20 4 32 -4 24 -24'; strich(c, d, TUSCHE, 27); strich(c, d, '#2f9e5a', 17); c.save(); c.setLineDash([7, 12]); strich(c, d, '#ffd23f', 9); c.restore();
+    form(c, P('M6 -28 C6 -46 40 -48 42 -30 C43 -16 30 -10 22 -10 C12 -10 6 -18 6 -28Z'), '#55c46b', '#208a4b', '#b6f2a6', { rand: 8 }); for (const x of [17, 32]) { fuell(c, kreis(x, -31, 5.4), '#fff'); fuell(c, kreis(x + 1, -30, 3), TUSCHE); } strich(c, 'M25 -12 V-3 M25 -3 l-4 6 M25 -3 l4 6', '#e23b3f', 3.4);
+  };
+  Z.fw13 = (c) => { for (let k = 0; k < 4; k++) pfeil(c, k * Math.PI / 2, 49, 10, k % 2 ? PAPIER : '#e23b3f', k % 2 ? '#d9bd8b' : '#a3182c'); form(c, kreis(0, 0, 17), '#ffd23f', '#e08a10', null, { rand: 8 }); gesicht(c, 0, 0); };          // Kreuzrakete
+  Z.fw14 = (c) => {         // Feuerring
+    c.lineWidth = 1; for (const [b, f] of [[27, TUSCHE], [17, '#ff7a1f'], [7, '#ffd23f']]) { c.strokeStyle = f; c.lineWidth = b; c.stroke(kreis(0, 2, 30)); }
+    for (let k = 0; k < 6; k++) { const a = k * TAU / 6 - Math.PI / 2; c.save(); c.translate(Math.cos(a) * 34, 2 + Math.sin(a) * 34); c.rotate(a + Math.PI / 2); flamme(c, 0, -5, 0.56); c.restore(); }
+  };
+  Z.fw15 = (c) => {         // Eckenzünder: Kiste, an jeder Ecke ein Stern
+    form(c, eck(-28, -28, 56, 56, 9), '#3a2a5e', '#1b1036', '#8a78c4', {}); strich(c, 'M-17 -17 L17 17 M17 -17 L-17 17', '#f3e3bd', 5); for (const [x, y] of [[-29, -29], [29, -29], [-29, 29], [29, 29]]) { c.save(); c.translate(x, y); form(c, sternPfad(19, 9, 5, -Math.PI / 2, 0.2), '#ffd23f', '#f28a1c', null, { rand: 7, raster: 0, v: 3 }); c.restore(); } form(c, kreis(0, 0, 10), '#e23b3f', '#a3182c', null, { rand: 6, raster: 0, v: 3 });
+  };
+  Z.fw16 = (c) => { for (let k = 0; k < 4; k++) pfeil(c, Math.PI / 4 + k * Math.PI / 2, 57, 8, k % 2 ? '#3b7fe0' : '#7fc4ff', k % 2 ? '#1c4aa3' : '#3b7fe0'); form(c, kreis(0, 0, 14), '#fff6d6', '#e9c46a', null, { rand: 8, raster: 0 }); fuell(c, kreis(0, 0, 5), '#e23b3f'); };          // Scherenfeuer
+  Z.fw17 = (c) => { form(c, sternPfad(50, 24, 8, -Math.PI / 2, 0.06), '#a350c9', '#6a2590', '#e5a8f2'); fuell(c, sternPfad(35, 18, 8, -Math.PI / 2, 0.06), '#ffd23f'); form(c, kreis(0, 0, 18), '#fff6d6', '#ffd257', null, { rand: 6 }); gesicht(c, 0, 0); };          // Achtstern
+  Z.fw18 = (c) => {         // Konfettibombe
+    strich(c, 'M8 -28 Q12 -44 26 -42', TUSCHE, 9); strich(c, 'M8 -28 Q12 -44 26 -42', '#f3e3bd', 4); flamme(c, 32, -40, 0.46); const p = kreis(-2, 7, 35); form(c, p, '#fff4dc', '#dcb98a', null); c.save(); c.clip(p); const f = ['#e23b3f', '#3b7fe0', '#2fa866', '#f7b51c', '#a350c9']; let k = 0; for (let y = -22; y < 44; y += 15) for (let x = -34 + (k % 2) * 8; x < 36; x += 17) { c.save(); c.translate(x, y); c.rotate(k * 1.3); fuell(c, eck(-4.5, -3, 9, 6, 1.5), f[k++ % 5]); c.restore(); } c.restore(); glanz(c, -18, -12, 8, 5, -0.7);
+  };
+  Z.fw19 = (c) => { form(c, kreis(0, 0, 41), '#2c4f9e', '#16295e', '#7fb0ff'); form(c, P('M10 -47 L-27 7 L-5 7 L-15 47 L29 -11 L6 -11Z'), '#ffd23f', '#f28a1c', '#fff6c8', { rand: 8, raster: 0 }); };          // Kettenblitz
+  Z.fw20 = (c) => { for (let k = 0; k < 4; k++) { c.save(); c.rotate(k * Math.PI / 2); form(c, P('M0 2 L-4 -46 Q22 -46 34 -22 Q18 -22 6 0Z'), k % 2 ? '#ffd23f' : '#e23b3f', k % 2 ? '#e08a10' : '#a3182c', null, { rand: 8, raster: 0, v: 4 }); c.restore(); } form(c, kreis(0, 0, 11), PAPIER, '#d9bd8b', null, { rand: 7, raster: 0, v: 3 }); };          // Feuermühle
+  Z.fw21 = (c) => {         // Meteor: Felsbrocken mit blauem Schweif
+    form(c, P('M46 -46 C30 -42 -2 -36 -20 -14 C-40 10 -36 34 -14 38 C10 42 32 24 36 0 C38 -14 40 -30 46 -46Z'), '#3b7fe0', '#1c4aa3', '#a5d2ff'); fuell(c, 'M36 -36 C16 -30 0 -22 -12 -4 L22 4 C28 -12 32 -26 36 -36Z', '#b9ecff');
+    form(c, P('M-34 6 L-22 -8 L-2 -8 L12 4 L12 22 L-2 36 L-22 35 L-35 22Z'), '#8a6f8f', '#4f3a5e', '#c9aecb', { rand: 8 }); for (const [x, y, r] of [[-20, 12, 5], [-3, 22, 6.5], [-2, 5, 3.4]]) fuell(c, kreis(x, y, r), '#4f3a5e');
+  };
+  // Eine Steinform als Kästchen. m: Zeilen mit X oder Felder [Reihe, Spalte]
+  function formBild(c, m, farbe) {
+    const q = typeof m[0] === 'string' ? m.flatMap((t, r) => [...t].map((x, s) => (x === 'X' ? [r, s] : null)).filter(Boolean)) : m, a = Math.min(...q.map((v) => v[0])), b = Math.min(...q.map((v) => v[1])), hh = Math.max(...q.map((v) => v[0])) - a + 1, ww = Math.max(...q.map((v) => v[1])) - b + 1, g = Math.min(26, 88 / Math.max(hh, ww));
+    for (const rand of [1, 0]) for (const [r, s] of q) { const x = (s - b - ww / 2) * g, y = (r - a - hh / 2) * g; if (rand) { c.strokeStyle = TUSCHE; c.lineWidth = g * 0.3; c.stroke(eck(x + g * 0.06, y + g * 0.06, g * 0.88, g * 0.88, g * 0.2)); } else { fuell(c, eck(x + g * 0.06, y + g * 0.06, g * 0.88, g * 0.88, g * 0.2), farbe || '#ffc93c'); fuell(c, eck(x + g * 0.16, y + g * 0.14, g * 0.68, g * 0.2, g * 0.1), 'rgba(255,255,255,.6)'); } }
+  }
+  Z.form = (c, id) => formBild(c, M.PU[id].mu);
+
   // ---------- Hindernisse ----------
   Z.asche = (c, hp) => {
     const p = P('M-47 -38 Q-40 -49 -18 -46 Q6 -50 30 -46 Q48 -46 47 -26 Q50 0 47 24 Q48 46 28 46 Q4 50 -22 47 Q-47 48 -46 26 Q-50 -4 -47 -38Z');
@@ -352,7 +395,7 @@
     if (!k) strich(c, 'M40 -49 q7 -5 2 -10 q-5 -4 1 -8', 'rgba(170,160,196,.8)', 3);
     if (k > 1) for (const [x, y, r] of k > 2 ? [[-26, -22, 9], [36, 8, 7], [-34, 26, 6]] : [[-28, 2, 8], [16, 24, 6]]) fuell(c, sternPfad(r, r * 0.3, 4, 0, 0.05), '#ffffff');
   };
-  Z.rakete = Z.fw2; Z.frosch = Z.fw3; Z.boeller = Z.fw4; Z.rad = Z.fw5; Z.komet = Z.fw6; Z.nova = Z.fw7;
+  Z.rakete = Z.fw2; Z.frosch = Z.fw3; Z.boeller = Z.fw4; Z.rad = Z.fw5; Z.komet = Z.fw6; Z.nova = Z.fw7; M.FWNAME.forEach((n, i) => { if (i > 7) Z[n] = Z['fw' + i]; });
   Z.hand = (c) => form(c, P('M-8 -42 C0 -46 6 -42 7 -34 L9 -10 C20 -12 34 -8 34 4 C36 24 30 42 12 44 C-6 46 -16 34 -30 14 C-34 6 -26 0 -18 6 L-10 12 L-14 -34 C-14 -38 -12 -41 -8 -42Z'), '#fff4dc', '#dcb98a', null);
 
   // Bild eines Hindernisses für Handbuch, Etiketten und Ziele
@@ -435,5 +478,5 @@
     c.strokeStyle = TUSCHE; c.lineWidth = 3; c.beginPath(); c.roundRect(9, 9, W - 18, H - 18, 7); c.stroke();
   }
 
-  M.Zeichnen = { Z, bild, leeren, fuelle, etikett, form, strich, fuell, glanz, kreis, eck, sternPfad, flamme, streichholz, brandholz, kohle, schrift, KLANG, TUSCHE, PAPIER, UMRISS };
+  M.Zeichnen = { Z, bild, formBild, leeren, fuelle, etikett, form, strich, fuell, glanz, kreis, eck, sternPfad, flamme, streichholz, brandholz, kohle, schrift, KLANG, TUSCHE, PAPIER, UMRISS };
 })(self);

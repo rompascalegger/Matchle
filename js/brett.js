@@ -46,9 +46,9 @@
   const zeitlupe = (t, ms) => { if (E.ruhig || springt) return; tempo = t; setTimeout(() => { tempo = 1; }, ms); };
 
   // ---------- Aufbau ----------
-  function neuerStein(it, i) { return { id: it.id, k: it.k, c: it.c, sp: it.sp, t: it.t, hp: it.hp, x0: it.x, x: i % w, y: (i / w) | 0, ox: 0, oy: 0, hx: 0, hy: 0, vx: 0, vy: 0, sx: 1, sy: 1, r: 0, al: 1, weiss: 0, sq: 0, vsq: 0, ph: Math.random() * 9, i, bahn: null, weg: 0, z: 0, rad: 0 }; }
+  function neuerStein(it, i) { return { id: it.id, k: it.k, c: it.c, sp: it.sp, fm: it.fm, t: it.t, hp: it.hp, x0: it.x, x: i % w, y: (i / w) | 0, ox: 0, oy: 0, hx: 0, hy: 0, vx: 0, vy: 0, sx: 1, sy: 1, r: 0, al: 1, weiss: 0, sq: 0, vsq: 0, ph: Math.random() * 9, i, bahn: null, weg: 0, z: 0, rad: 0 }; }
   function lade(zustand) {
-    S = zustand; gut.alt = S.punkte; w = S.w; h = S.h; st = S.L._st; steine.clear(); uhr = []; tweens = []; E.leeren(); wahl = -1; zug = null; puffer = null; funkbar = null; werkzeug = null; tipp = null; sammel = null; wortDa = null; dann = null; eilig = false; tempo = 1; finale = null; dunkel = dunkelZiel = 0;
+    S = zustand; gut.alt = S.punkte; w = S.w; h = S.h; st = S.L._st; steine.clear(); uhr = []; tweens = []; E.leeren(); zoom = 0; wahl = -1; zug = null; puffer = null; funkbar = null; werkzeug = null; tipp = null; sammel = null; wortDa = null; dann = null; eilig = false; tempo = 1; finale = null; dunkel = dunkelZiel = 0;
     feld = S.z.map((z) => (z ? { bed: z.bed, hon: z.hon, gl: z.gl, glz: z.gl ? 1 : 0, cov: z.cov && { t: z.cov.t, hp: z.cov.hp }, cs: 1, wr: z.wr, wb: z.wb, zuck: 0 } : null));
     S.z.forEach((z, i) => { if (z && z.it) steine.set(z.it.id, neuerStein(z.it, i)); });
     maul = S.maul && { p: S.maul.p, taub: S.maul.taub, auf: 1 }; birne = S.birne; regen = S.regen && { c: S.regen.c, d: S.regen.d, x: S.regen.c }; schirm = S.schirm;
@@ -63,7 +63,7 @@
       v.bed = z.bed; v.hon = z.hon; v.gl = z.gl; v.wr = z.wr; v.wb = z.wb; if (!z.cov) v.cov = null; else if (!v.cov || v.cov.t !== z.cov.t || v.cov.hp !== z.cov.hp) v.cov = { t: z.cov.t, hp: z.cov.hp };
       if (z.it) {
         da.add(z.it.id); let s = steine.get(z.it.id); if (!s) { s = neuerStein(z.it, i); steine.set(z.it.id, s); }
-        s.c = z.it.c; s.sp = z.it.sp; s.t = z.it.t; s.hp = z.it.hp; s.i = i; s.weg = 0; s.bahn = null; s.al = 1; const zx = i % w, zy = (i / w) | 0;
+        s.c = z.it.c; s.sp = z.it.sp; s.fm = z.it.fm; s.t = z.it.t; s.hp = z.it.hp; s.i = i; s.weg = 0; s.bahn = null; s.al = 1; const zx = i % w, zy = (i / w) | 0;
         if (Math.abs(s.x - zx) + Math.abs(s.y - zy) > 0.01) { s.x = zx; s.y = zy; }
       }
     });
@@ -137,10 +137,23 @@
   const splitter = (i, t, n, kraft) => E.scherben(X(i), Y(i), SPLITTER[t] || ['#fff'], n, kraft || f * 5.4, f * 0.12);
   const amStein = (i) => { for (const s of steine.values()) if (s.i === i && !s.weg) return s; return null; };
   function entferne(s, ms) { s.weg = 1; nach(ms, () => steine.delete(s.id)); }
+  // Einfache Treffer ziehen sich schnell zusammen. Von Feuerwerk getroffene Steine blähen sich auf, glühen und bersten
   function verbrenne(s, art) {
-    const g = F[s.c] ? F[s.c].f : '#ffc93c', x = px(s), y = py(s);
-    s.weiss = 1; tw(s, { sx: 1.28, sy: 1.28 }, 70, aus.raus); tw(s, { sx: 0, sy: 0, r: zuf(-0.9, 0.9) }, 150, aus.rein, 70); entferne(s, 225);
-    nach(55, () => { E.funken(x, y, g, 7, f * 5.2); E.flammen(x, y, f * 0.42, 3); E.licht(x, y, f * 0.95, g, 0.3); if (F[s.c]) E.scherben(x, y, [F[s.c].g, F[s.c].h, F[s.c].d], 3, f * 4.2, f * 0.09); if (art === 'm') E.ring(x, y, f * 0.62, g, { d: 0.3, b: 4 }); });
+    const g = F[s.c] ? F[s.c].f : '#ffc93c', x = px(s), y = py(s), X2 = art === 'x';
+    s.weiss = 1; tw(s, { sx: X2 ? 1.5 : 1.28, sy: X2 ? 1.5 : 1.28 }, X2 ? 120 : 70, aus.raus); tw(s, { sx: 0, sy: 0, r: zuf(-0.9, 0.9) }, X2 ? 200 : 150, aus.rein, X2 ? 120 : 70); entferne(s, X2 ? 325 : 225);
+    nach(X2 ? 110 : 55, () => {
+      E.funken(x, y, g, X2 ? 11 : 7, f * (X2 ? 7 : 5.2)); E.flammen(x, y, f * (X2 ? 0.5 : 0.42), 3); E.licht(x, y, f * 0.95, g, X2 ? 0.24 : 0.3); if (F[s.c]) E.scherben(x, y, [F[s.c].g, F[s.c].h, F[s.c].d], X2 ? 5 : 3, f * (X2 ? 6 : 4.2), f * 0.1);
+      if (art === 'm') E.ring(x, y, f * 0.62, g, { d: 0.3, b: 4 }); if (X2) nach(zuf(150, 340), () => { E.blitz(x + zuf(-0.3, 0.3) * f, y + zuf(-0.3, 0.3) * f, f * 0.42, '#fff6d6', 0.34); E.funken(x, y, g, 3, f * 2.4, { g: 90, dauer: 1.5 }); });
+    });
+  }
+  /* Nachspiel jeder Explosion: Das Brett springt kurz auf dich zu, die Zeit stockt einen Moment, dann laufen zwei Druckwellen
+     nach und Glitzer regnet herab. n: Wucht von 1 bis 3 */
+  let zoom = 0;
+  function pracht(x, y, n, farbe) {
+    zoom = Math.min(0.075, Math.max(zoom, 0.014 + n * 0.015)); zeitlupe(0.3, 40 + n * 25); ton('knistern', n); E.licht(x, y, f * (1.4 + n * 0.6), farbe, 0.16);
+    for (let q = 0; q < n + 1; q++) nach(110 + q * 130, () => E.ring(x, y, f * (1.5 + n * 0.9 + q * 0.9), q % 2 ? '#ffffff' : farbe, { b: 6 + n * 3, d: 0.55 }));
+    for (let q = 0; q < 5 + n * 5; q++) nach(200 + q * 38, () => { const a = zuf(0, TAU), r = f * zuf(0.4, 1.4 + n * 1.1), u = x + Math.cos(a) * r, v = y + Math.sin(a) * r; E.blitz(u, v, f * zuf(0.2, 0.46), q % 3 ? '#fff6d6' : farbe, 0.42); E.funken(u, v, q % 2 ? farbe : '#ffe27a', 3, f * 2, { g: 170, dauer: 1.7 }); });
+    if (n > 1) nach(120, () => E.konfetti(x, y, 8 * n, null, f * 8));
   }
   const zielBild = (t, col) => (t === 'farbe' ? ['stein' + col] : ['_' + t]);
 
@@ -159,12 +172,13 @@
     },
     mach(e) {
       const alt = e.alt && steine.get(e.alt); if (alt) steine.delete(e.alt);
-      const s = neuerStein({ id: e.id, k: 0, c: -1, sp: e.s, t: '', hp: 0, x: 0 }, e.i); s.sx = s.sy = 0.2; s.weiss = 1; s.z = 1; steine.set(e.id, s); tw(s, { sx: 1, sy: 1 }, 420, aus.feder);
+      const s = neuerStein({ id: e.id, k: 0, c: -1, sp: e.s, fm: e.fm, t: '', hp: 0, x: 0 }, e.i); s.sx = s.sy = 0.2; s.weiss = 1; s.z = 1; steine.set(e.id, s); tw(s, { sx: 1, sy: 1 }, 420, aus.feder);
       ton('mach'); E.ring(X(e.i), Y(e.i), f * 1.05, '#ffd76a', { b: 6 }); E.blitz(X(e.i), Y(e.i), f * 1.1, '#fff3b0', 0.4); E.funken(X(e.i), Y(e.i), '#ffc93c', 14, f * 5.5); sammel = null;
+      if (e.form) { wort(M.PU[M.FWNAME[e.s]].n + '!', '#ffd76a', 1); for (let q = 0; q < 8; q++) { const a = q * TAU / 8; nach(60 + q * 22, () => E.blitz(X(e.i) + Math.cos(a) * f * 0.8, Y(e.i) + Math.sin(a) * f * 0.8, f * 0.3, '#fff3b0', 0.4)); } }
       if (H.neuesFeuerwerk) H.neuesFeuerwerk(e.s);
     },
     wandel(e) {
-      const s = steine.get(e.id); if (!s) return; const los = () => { s.c = -1; s.sp = e.s; s.sx = s.sy = 0.3; s.weiss = 1; tw(s, { sx: 1, sy: 1 }, 380, aus.feder); E.funken(X(e.i), Y(e.i), '#ffc93c', 12, f * 5); E.ring(X(e.i), Y(e.i), f, '#ffd76a', {}); ton('mach'); };
+      const s = steine.get(e.id); if (!s) return; const los = () => { s.c = -1; s.sp = e.s; s.fm = e.fm; s.sx = s.sy = 0.3; s.weiss = 1; tw(s, { sx: 1, sy: 1 }, 380, aus.feder); E.funken(X(e.i), Y(e.i), '#ffc93c', 12, f * 5); E.ring(X(e.i), Y(e.i), f, '#ffd76a', {}); ton('mach'); };
       if (e.von === -2 && holz) { const p = holzSpitze(); E.flug({ x1: p.x, y1: p.y, x2: X(e.i), y2: Y(e.i), by: -40, d: 260, g: f * 0.22, spur: '#ffb52e', fertig: los }); } else if (e.von >= 0) E.flug({ x1: X(e.von), y1: Y(e.von), x2: X(e.i), y2: Y(e.i), by: -f, d: 220, g: f * 0.2, spur: '#cfe0ff', fertig: los }); else los();
     },
     ziel(e) { if (H.zielFlug) H.zielFlug(e, X(e.i), Y(e.i), zielBild(e.t, e.c)); },
@@ -212,21 +226,21 @@
       if (e.id) steine.delete(e.id); const x = X(e.i), y = Y(e.i), G = e.gross;
       if (e.s === 1 || e.s === 2) {
         ton('rakete'); const b = B.bild('fw2', Math.round(f * dpr)), hz = e.s === 1; E.licht(x, y, f * 1.6, '#ffc93c', 0.35); E.ring(x, y, f * 0.9, '#ffe9a0', {});
-        for (const q of G ? [-1, 0, 1] : [0]) for (const s of [-1, 1]) { const weit = hz ? (s < 0 ? x - x0 + f : x0 + w * f - x + f) : (s < 0 ? y - y0 + f : y0 + h * f - y + f); E.flug({ x1: x + (hz ? 0 : q * f), y1: y + (hz ? q * f : 0), x2: hz ? x + s * weit : x + q * f, y2: hz ? y + q * f : y + s * weit, d: weit / f * 42 + 20, warte: G ? 90 : 0, g: f * (G ? 1.7 : 1.45), bg: Math.round(f * dpr) * 1.5, bild: b, dreh: true, spur: '#ffa63c', spurr: f * 0.36, dicht: 4, funkt: 1 }); }
-        E.ruettel(G ? 10 : 4);
+        for (const q of G ? [-1, 0, 1] : [0]) for (const s of [-1, 1]) { const weit = hz ? (s < 0 ? x - x0 + f : x0 + w * f - x + f) : (s < 0 ? y - y0 + f : y0 + h * f - y + f); E.flug({ x1: x + (hz ? 0 : q * f), y1: y + (hz ? q * f : 0), x2: hz ? x + s * weit : x + q * f, y2: hz ? y + q * f : y + s * weit, d: weit / f * 54 + 20, warte: G ? 90 : 0, g: f * (G ? 1.7 : 1.45), bg: Math.round(f * dpr) * 1.5, bild: b, dreh: true, spur: '#ffa63c', spurr: f * 0.36, dicht: 4, funkt: 1 }); }
+        E.ruettel(G ? 12 : 6); pracht(x, y, G ? 2 : 1, '#ffa63c');
       } else if (e.s === 3) { ton('landung'); E.ring(x, y, f * 1.5, '#b6f2a6', { b: 8 }); E.funken(x, y, '#d6ffb0', 14, f * 6); }
       else if (e.s === 4) {
-        const R = f * (G ? 4.6 : 2.7); ton('boeller'); dunkelStoss(0.3, 220); E.licht(x, y, R * 1.25, '#ffd76a', 0.5); E.licht(x, y, R * 0.6, '#ffffff', 0.25); E.ring(x, y, R, '#fff3c0', { b: 18 }); E.ring(x, y, R * 0.8, '#ff8a2a', { b: 12, d: 0.55 });
-        E.flammen(x, y, f * (G ? 2.2 : 1.3), G ? 44 : 24, { v: 1.2 }); E.funken(x, y, '#ffd23f', G ? 60 : 34, f * (G ? 15 : 10)); E.rauch(x, y, f * 1.5, G ? 14 : 8, { w: 3 }); E.scherben(x, y, ['#3a2a5e', '#f7b51c', '#8a78c4'], 9, f * 9, f * 0.13); E.ruettel(G ? 26 : 14); E.aufblitzen(G ? 0.5 : 0.22, '#fff0c0'); stoss(x, y, G ? 20 : 13, G ? 7 : 4.6);
+        const R = f * (G ? 4.6 : 2.7); ton('boeller'); dunkelStoss(0.3, 220); E.licht(x, y, R * 1.25, '#ff8a2a', 0.5); E.licht(x, y, R * 0.6, '#ffffff', 0.14); E.ring(x, y, R, '#fff3c0', { b: 18 }); E.ring(x, y, R * 0.8, '#ff8a2a', { b: 12, d: 0.55 });
+        E.flammen(x, y, f * (G ? 2.2 : 1.4), G ? 20 : 10, { v: 1.2, f: '#ff6a1f' }); E.funken(x, y, '#ffd23f', G ? 60 : 34, f * (G ? 15 : 10)); E.rauch(x, y, f * 1.5, G ? 14 : 8, { w: 3 }); E.scherben(x, y, ['#3a2a5e', '#f7b51c', '#8a78c4'], 9, f * 9, f * 0.13); E.ruettel(G ? 28 : 18); E.aufblitzen(G ? 0.5 : 0.26, '#fff0c0'); stoss(x, y, G ? 20 : 14, G ? 7 : 4.6); pracht(x, y, G ? 3 : 2, '#ffd23f'); nach(170, () => { E.flammen(x, y, R * 0.75, G ? 16 : 9, { v: 1.6, f: '#e8431a' }); E.funken(x, y, '#ff8a2a', 20, f * 8, { dauer: 1.4 }); });
       } else if (e.s === 5) {
-        ton('rad'); dunkelStoss(0.5, 700 + (e.z || []).length * 26); const s = B.bild('fw5', Math.round(f * dpr)), r = { x1: x, y1: y, x2: x, y2: y, d: 420 + (e.z || []).length * 28, g1: f * 1.5, g2: f * 2.1, g: f * 1.6, bg: Math.round(f * dpr) * 1.5, bild: s, dreh: 26, fertig: () => { E.ring(x, y, f * 2, '#ffffff', { b: 12 }); E.konfetti(x, y, 26, null, f * 9); E.licht(x, y, f * 2.4, '#ffd76a', 0.4); } }; E.flug(r);
-        const col = F[e.f] ? F[e.f].f : '#ffd76a'; (e.z || []).forEach((j, k) => nach(200 + k * 28, () => { E.zacken(x, y, X(j), Y(j), col, 0.34); E.licht(X(j), Y(j), f * 0.9, col, 0.4); const q = amStein(j); if (q) { q.weiss = 0.9; q.rad = 0.8; } })); E.ruettel(6);
-      } else if (e.s === 6) {
-        ton('komet'); dunkelStoss(0.45, 520); E.flug({ x1: x + BW * 0.45, y1: y - BH * 0.7, x2: x, y2: y, d: 255, g1: f * 3.4, g2: f * 2.2, g: f * 2.4, bg: Math.round(f * dpr) * 1.5, bild: B.bild('fw6', Math.round(f * dpr)), spur: '#ff8a2a', spurr: f * 0.8, dicht: 6, funkt: 1, fertig: () => { E.licht(x, y, f * 5, '#ffb04a', 0.6); E.ring(x, y, f * 4.6, '#fff3c0', { b: 22, d: 0.6 }); E.flammen(x, y, f * 1.9, 40, { v: 1.4 }); E.funken(x, y, '#ffc93c', 64, f * 15); E.rauch(x, y, f * 2, 12, { w: 4 }); E.ruettel(28); E.aufblitzen(0.55, '#fff0c0'); stoss(x, y, 22, 7); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) E.flug({ x1: x, y1: y, x2: x + a * w * f, y2: y + b * h * f, d: 330, g: f * 0.8, spur: '#ff7a1f', spurr: f * 0.9, dicht: 5 }); } });
+        ton('rad'); dunkelStoss(0.5, 760 + (e.z || []).length * 34); const s = B.bild('fw5', Math.round(f * dpr)), r = { x1: x, y1: y, x2: x, y2: y, d: 480 + (e.z || []).length * 34, g1: f * 1.5, g2: f * 2.1, g: f * 1.6, bg: Math.round(f * dpr) * 1.5, bild: s, dreh: 26, fertig: () => { E.ring(x, y, f * 2, '#ffffff', { b: 12 }); E.konfetti(x, y, 26, null, f * 9); E.licht(x, y, f * 2.4, '#ffd76a', 0.4); pracht(x, y, 2, '#ffd76a'); } }; E.flug(r);
+        const col = F[e.f] ? F[e.f].f : '#ffd76a'; (e.z || []).forEach((j, k) => nach(240 + k * 34, () => { E.zacken(x, y, X(j), Y(j), col, 0.34); E.licht(X(j), Y(j), f * 0.9, col, 0.4); const q = amStein(j); if (q) { q.weiss = 0.9; q.rad = 0.8; } })); E.ruettel(6);
+      } else if (e.s === 6 || e.s === 21) {
+        const M2 = e.s === 21, C1 = M2 ? '#6cc6ff' : '#ff8a2a', C2 = M2 ? '#d8f6ff' : '#fff3c0'; ton('komet'); dunkelStoss(0.45, 640); E.flug({ x1: x + BW * 0.45, y1: y - BH * 0.7, x2: x, y2: y, d: 335, g1: f * 3.4, g2: f * 2.2, g: f * 2.4, bg: Math.round(f * dpr) * 1.5, bild: B.bild('fw' + e.s, Math.round(f * dpr)), spur: C1, spurr: f * 0.8, dicht: 6, funkt: 1, fertig: () => { E.licht(x, y, f * 4.4, M2 ? '#2f7fe8' : '#ff6a1f', 0.7); E.ring(x, y, f * 4.6, C2, { b: 22, d: 0.7 }); E.flammen(x, y, f * 2.1, 14, { v: 1.4, f: M2 ? '#2f7fe8' : '#ff6a1f' }); E.funken(x, y, '#ffc93c', 64, f * 15); E.rauch(x, y, f * 2, 12, { w: 4 }); E.ruettel(30); pracht(x, y, 3, C1); E.aufblitzen(0.4, C2); stoss(x, y, 22, 7); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) E.flug({ x1: x, y1: y, x2: x + a * w * f, y2: y + b * h * f, d: 430, g: f * 0.8, spur: C1, spurr: f * 0.9, dicht: 5 }); } });
       } else if (e.s === 7) {
-        ton('nova'); dunkelStoss(0.65, 520); const b = Math.round(f * dpr); E.flug({ x1: x, y1: y, x2: x, y2: y, d: 415, g1: f * 1.4, g2: f * 3.4, g: f * 2, bg: b * 1.5, bild: B.bild('fw7', b), dreh: 5, ease: aus.rein, fertig: () => { zeitlupe(0.5, 200); E.aufblitzen(0.9, '#fff6d6'); E.licht(x, y, f * 9, '#ffd76a', 0.8); for (let q = 0; q < 3; q++) nach(q * 90, () => E.ring(x, y, f * (6 + q * 2), ['#ffffff', '#ffc93c', '#ff6a3c'][q], { b: 26, d: 0.7 })); E.funken(x, y, '#ffe27a', 110, f * 22, { dauer: 1.5 }); E.flammen(x, y, f * 3, 50, { v: 1.5 }); E.konfetti(x, y, 50, null, f * 14); E.ruettel(36); stoss(x, y, 30, 12); } });
-        for (let q = 0; q < 26; q++) { const a = q * TAU / 26, r = f * zuf(3, 5); E.flug({ x1: x + Math.cos(a) * r, y1: y + Math.sin(a) * r, x2: x, y2: y, d: zuf(220, 400), g: f * 0.12, spur: '#ffe27a', spurr: f * 0.12, dicht: 1 }); }
-      }
+        ton('nova'); dunkelStoss(0.65, 640); const b = Math.round(f * dpr); E.flug({ x1: x, y1: y, x2: x, y2: y, d: 515, g1: f * 1.4, g2: f * 3.6, g: f * 2, bg: b * 1.5, bild: B.bild('fw7', b), dreh: 5, ease: aus.rein, fertig: () => { pracht(x, y, 3, '#ffc93c'); zeitlupe(0.4, 230); E.aufblitzen(0.9, '#fff6d6'); E.licht(x, y, f * 9, '#ffd76a', 0.8); for (let q = 0; q < 3; q++) nach(q * 90, () => E.ring(x, y, f * (6 + q * 2), ['#ffffff', '#ffc93c', '#ff6a3c'][q], { b: 26, d: 0.7 })); E.funken(x, y, '#ffe27a', 110, f * 22, { dauer: 1.5 }); E.flammen(x, y, f * 3, 50, { v: 1.5 }); E.konfetti(x, y, 50, null, f * 14); E.ruettel(36); stoss(x, y, 30, 12); } });
+        for (let q = 0; q < 26; q++) { const a = q * TAU / 26, r = f * zuf(3, 5); E.flug({ x1: x + Math.cos(a) * r, y1: y + Math.sin(a) * r, x2: x, y2: y, d: zuf(280, 500), g: f * 0.12, spur: '#ffe27a', spurr: f * 0.12, dicht: 1 }); }
+      } else if (e.s > 7) NEUES(e, x, y);
     },
     abgabe(e) { const s = steine.get(e.id); if (s) { s.z = 3; tw(s, { y: s.y + 1.5, sx: 0.8, sy: 0.8, al: 0 }, 420, aus.rein); entferne(s, 430); } ton('zielvoll'); E.konfetti(X(e.i), Y(e.i) + f * 0.5, 16, null, f * 8); },
     maulwurf(e) { ton('holz'); if (maul) { maul.taub = 1; tw(maul, { auf: 0 }, 160, aus.rein, 220); } const s = amStein(e.i); if (s) { s.weiss = 1; s.vsq = 16; } for (let q = 0; q < 4; q++) E.blitz(X(e.i) + zuf(-0.4, 0.4) * f, Y(e.i) - zuf(0.1, 0.5) * f, f * 0.4, '#ffe27a', 0.5); wort('Erwischt!', '#ffe27a', 0.9); },
@@ -250,6 +264,30 @@
     funke(e) { const p = { x: x0 + w * f / 2, y: y0 - f }; E.flug({ x1: p.x, y1: p.y, x2: X(e.j), y2: Y(e.j), bx: zuf(-2, 2) * f, by: -f, d: 255, g: f * 0.24, spur: '#ffd23f', spurr: f * 0.24, funkt: 1, fertig: () => { E.licht(X(e.j), Y(e.j), f, '#ffd23f', 0.3); E.funken(X(e.j), Y(e.j), '#ffe27a', 10, f * 5); } }); ton('funke'); },
     ende() {},
   };
+  // Auftritte der Feuerwerke aus Winkeln, Kreuzen und Treppen. Zeiten und Felder wie in muster() im Regelkern
+  function NEUES(e, x, y) {
+    const n = Math.round(f * dpr), cx = e.i % w, cy = (e.i / w) | 0, seit = cx >= w - 1 - cx ? -1 : 1, hoch = cy >= h - 1 - cy ? -1 : 1, feuer = B.bild('fw2', n);
+    const rakete = (dx, dy, weit, ms, farbe, ax, ay, warte) => { if (weit <= 0) return; E.flug({ x1: x + (ax || 0) * f, y1: y + (ay || 0) * f, x2: x + ((ax || 0) + dx * (weit + 0.7)) * f, y2: y + ((ay || 0) + dy * (weit + 0.7)) * f, d: (weit + 0.7) * ms, warte: warte || 0, g: f * 1.3, bg: n * 1.5, bild: feuer, dreh: true, spur: farbe, spurr: f * 0.36, dicht: 4, funkt: 1 }); };
+    const rand = (dx, dy) => Math.min(dx > 0 ? w - 1 - cx : dx < 0 ? cx : 99, dy > 0 ? h - 1 - cy : dy < 0 ? cy : 99);
+    const knall = (u, v, farbe, r) => { E.licht(u, v, f * (r || 1.2), farbe, 0.45); E.flammen(u, v, f * 0.5, 6, { v: 1.3 }); E.funken(u, v, farbe, 8, f * 6); };
+    const start = (klang, farbe, wucht, beben) => { ton(klang); dunkelStoss(0.2 + wucht * 0.08, 380); E.licht(x, y, f * 2.4, farbe, 0.45); E.ring(x, y, f * 1.3, '#fff3c0', { b: 9 }); E.funken(x, y, farbe, 22, f * 9); E.ruettel(beben); stoss(x, y, 6 + wucht * 3, 2.5 + wucht); pracht(x, y, wucht, farbe); };
+    const alleFelder = (farbe) => { for (const [r, s, t] of M.Kern.muster(e.s, e.i, w, h)) if (r >= 0 && s >= 0 && r < h && s < w && t) nach(t, () => knall(X(r * w + s), Y(r * w + s), farbe)); };
+    switch (e.s) {
+      case 8: start('rakete', '#ff8a2a', 1, 8); rakete(seit, 0, rand(seit, 0), 58, '#ffa63c'); rakete(0, hoch, rand(0, hoch), 58, '#ffa63c'); break;
+      case 9: start('rakete', '#3fe0cf', 1, 9); for (const [a, b] of [[-1, 0], [1, 0], [0, hoch]]) rakete(a, b, Math.min(4, rand(a, b)), 62, '#3fe0cf'); break;
+      case 10: { start('rakete', '#cf7bf0', 1, 8); for (const s of [-1, 1]) for (let k = 0; k < w; k++) { const p = (q) => [x + s * q * f, y + (q & 1 ? hoch : 0) * f], [u, v] = p(k), [u2, v2] = p(k + 1); if (cx + s * (k + 1) < 0 || cx + s * (k + 1) >= w) break; nach(k * 62, () => { E.zacken(u, v, u2, v2, '#cf7bf0', 0.42); knall(u2, v2, '#cf7bf0'); }); } break; }
+      case 11: start('rakete', '#ffc93c', 2, 11); for (const q of [-1, 1]) { const ay = cy + q < 0 || cy + q >= h ? 0 : q; for (const s of [-1, 1]) rakete(s, 0, rand(s, 0), 54, '#ffc93c', 0, ay, 60); } break;
+      case 12: start('rad', '#8fe07a', 2, 9); alleFelder('#8fe07a'); break;
+      case 13: start('rakete', '#ff6a4d', 2, 13); for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) rakete(a, b, rand(a, b), 54, '#ff6a4d'); break;
+      case 14: start('glut', '#ff8a2a', 2, 10); alleFelder('#ff8a2a'); nach(120, () => E.ring(x, y, f * 2.5, '#ffb04a', { b: 20, d: 0.9, r0: f * 1.6 })); break;
+      case 15: start('rakete', '#ffd23f', 2, 9); for (const a of [0, w - 1]) for (const b of [0, h - 1]) { const u = x0 + (a + 0.5) * f, v = y0 + (b + 0.5) * f; E.flug({ x1: x, y1: y, x2: u, y2: v, by: -f * 2, d: 410, g: f * 1.2, bg: n * 1.5, bild: feuer, dreh: true, spur: '#ffd23f', spurr: f * 0.34, dicht: 4, funkt: 1, fertig: () => { knall(u, v, '#ffd23f', 2.6); E.ring(u, v, f * 2.4, '#fff3c0', { b: 14 }); E.konfetti(u, v, 10, null, f * 7); E.ruettel(12); } }); } break;
+      case 16: start('rakete', '#6cc6ff', 2, 12); for (const a of [-1, 1]) for (const b of [-1, 1]) rakete(a, b, rand(a, b), 62, '#6cc6ff'); break;
+      case 17: start('nova', '#cf7bf0', 3, 20); E.aufblitzen(0.4, '#f3dcff'); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) rakete(a, b, rand(a, b), 58, a && b ? '#cf7bf0' : '#ffd23f'); break;
+      case 18: start('boeller', '#ff5fa2', 2, 15); E.konfetti(x, y, 60, null, f * 12); alleFelder('#ff9bc0'); break;
+      case 19: { start('glut', '#9fe3ff', 2, 9); let von = [x, y]; (e.z || []).forEach((j, k) => { const a = von, b = [X(j), Y(j)]; von = b; nach(110 + k * 120, () => { E.zacken(a[0], a[1], b[0], b[1], '#9fe3ff', 0.5); E.zacken(a[0], a[1], b[0], b[1], '#ffffff', 0.3); knall(b[0], b[1], '#9fe3ff', 1.7); E.ruettel(7); }); }); break; }
+      case 20: start('rad', '#ff6a4d', 2, 11); E.flug({ x1: x, y1: y, x2: x, y2: y, d: 620, g1: f * 1.4, g2: f * 5.4, g: f * 2, bg: n * 1.5, bild: B.bild('fw20', n), dreh: 11 }); alleFelder('#ffb04a'); break;
+    }
+  }
   // Auftritte der Werkzeuge
   function WZ(e) {
     const i = e.i, x = i >= 0 ? X(i) : 0, y = i >= 0 ? Y(i) : 0, mx = x0 + w * f / 2, my = y0 + h * f / 2, bg = Math.round(f * dpr) * 1.5, b = B.bild(e.w, Math.round(f * dpr));
@@ -367,7 +405,7 @@
       s.vsq += (-s.sq * 520 - s.vsq * 15) * fd; s.sq += s.vsq * fd;
     }
     for (const v of feld) if (v && v.zuck > 0) v.zuck = Math.max(0, v.zuck - dt * 4);
-    E.schritt(dt);
+    zoom *= Math.exp(-dt * 5.5); E.schritt(dt);
   }
   const bl = (n, a, b, g) => B.bild(n, Math.round(f * dpr), a, b, g);
   function setz(b, x, y, sx, sy, r, al) { const g = b.width / dpr; c.save(); c.translate(x, y); if (r) c.rotate(r); if (sx !== 1 || sy !== 1) c.scale(sx, sy); if (al != null && al < 1) c.globalAlpha = Math.max(0, al); c.drawImage(b, -g / 2, -g / 2, g, g); c.restore(); }
@@ -377,11 +415,13 @@
     if (s.rad > 0) x += Math.sin(zeit * 0.075) * s.rad * f * 0.075;
     y += (sy < 1 ? (1 - sy) * f * 0.36 : 0);
     if (s.k === 0) {
-      if (s.sp) { b = bl('fw' + s.sp); const a = zeit * 0.004 + s.ph; if (s.sp === 5) r += zeit * 0.0011; else if (s.sp === 7) { r += Math.sin(a * 0.7) * 0.14; const q = 1 + Math.sin(a * 1.4) * 0.05; sx *= q; sy *= q; } else if (s.sp === 3) sy *= 1 + Math.sin(a * 1.5) * 0.045; else r += Math.sin(a) * 0.055; c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.34 + Math.sin(a * 1.3) * 0.1; const g = f * 0.85; c.drawImage(E.schein('#ffb040'), x - g, y - g, g * 2, g * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; if (Math.random() < 0.028 && !s.bahn) E.funken(x + f * 0.24, y - f * 0.3, '#ffd76a', 1, f * 1.6, { g: 160 }); }
+      if (s.sp) { b = bl('fw' + s.sp); const a = zeit * 0.004 + s.ph; if (s.sp === 5 || s.sp === 20) r += zeit * 0.0011; else if (s.sp === 7 || s.sp === 17) { r += Math.sin(a * 0.7) * 0.14; const q = 1 + Math.sin(a * 1.4) * 0.05; sx *= q; sy *= q; } else if (s.sp === 3) sy *= 1 + Math.sin(a * 1.5) * 0.045; else r += Math.sin(a) * 0.055; c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.34 + Math.sin(a * 1.3) * 0.1; const g = f * 0.85; c.drawImage(E.schein('#ffb040'), x - g, y - g, g * 2, g * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; if (Math.random() < 0.028 && !s.bahn) E.funken(x + f * 0.24, y - f * 0.3, '#ffd76a', 1, f * 1.6, { g: 160 }); }
       else b = bl('stein' + s.c);
     } else if (s.t === 'siegel') b = bl('siegel', s.c + 10 * s.hp); else if (s.t === 'laterne') b = bl('laterne', Math.round((1 - s.hp / s.x0) * 6) / 6, 0, 2.5); else if (s.t === 'speier') { b = bl('speier', 0, 0, 2.5); y += Math.sin(zeit * 0.0022) * f * 0.03; } else if (s.t === 'birne') b = bl('birne', s.x0 === birne ? 1 : 0);
     else if (s.t === 'maulwurf') b = bl('loch'); else if (s.t === 'zwilling') b = bl('zwilling', s.hp > 1 ? 2 : 1, s.x > (w - 1) / 2 ? 1 : 0); else if (s.t === 'geist') { b = bl('geist'); y += Math.sin(zeit * 0.0034 + s.ph) * f * 0.07; r += Math.sin(zeit * 0.0023 + s.ph) * 0.07; } else if (s.t === 'wirbel') { b = bl('wirbel'); sx *= 1 + Math.sin(zeit * 0.011 + s.ph) * 0.1; r += Math.sin(zeit * 0.007 + s.ph) * 0.09; } else if (s.t === 'wachs') { b = bl('wachs'); sy *= 1 + Math.sin(zeit * 0.003 + s.ph) * 0.02; } else b = bl(s.t, s.hp);
     setz(b, x, y, sx, sy, r, s.al);
+    // Komet und Meteor tragen die Form, in der sie einschlagen
+    if (s.sp && s.fm && s.al > 0.5) { c.save(); c.translate(x - f * 0.25 * sx, y + f * 0.27 * sy); c.scale(f / 230 * sx, f / 230 * sy); B.formBild(c, s.fm, '#fff6d6'); c.restore(); }
     if (s.t === 'maulwurf' && maul && s.x0 === maul.p && maul.auf > 0.02) { c.save(); c.beginPath(); c.rect(x - f, y - f * 1.2, f * 2, f * 1.36); c.clip(); setz(bl('maulwurf'), x, y + (1 - maul.auf) * f * 0.5, sx, sy, maul.taub ? Math.sin(zeit * 0.03) * 0.12 : 0, Math.min(1, maul.auf * 2)); c.restore(); } else if (s.t === 'maulwurf' && maul && s.x0 === (maul.p + 1) % S.L.maul.length && Math.sin(zeit * 0.006) > 0.72) E.scherben(x, y + f * 0.1, ['#9a6238', '#d09a66'], 1, f * 1.6, f * 0.05, { rund: 1 });
     if (s.t === 'zuender') setz(bl('zuender', s.hp), x + (s.hp < 4 ? Math.sin(zeit * 0.05) * f * 0.018 : 0), y, sx, sy, r, s.al); else if (s.t === 'schluessel') setz(bl('schluessel'), x, y, sx, sy, r, s.al); else if (s.t === 'chamaeleon') setz(bl('chamaeleon', S.f[(S.f.indexOf(s.c) + 1) % S.f.length]), x, y, sx, sy, r, s.al);
     if (s.t === 'speier') { const q = s.hp / s.x0, bx = x - f * 0.72, by = y + f * 0.84; c.fillStyle = B.TUSCHE; c.beginPath(); c.roundRect(bx - 3, by - 3, f * 1.44 + 6, f * 0.17 + 6, 6); c.fill(); c.fillStyle = q > 0.35 ? '#6cc6ff' : '#ff6a4d'; c.beginPath(); c.roundRect(bx, by, Math.max(4, f * 1.44 * q), f * 0.17, 4); c.fill(); }
@@ -487,7 +527,7 @@
     const dt = Math.max(0, Math.min(0.05, (t - letzt) / 1000 || 0.016)); letzt = t; rechne(dt * gang(dt)); if (S && sperre && (puffer || dann)) vorholen();
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, BW, BH);
     if (S) {
-      c.save(); if (E.beben) c.translate(zuf(-1, 1) * E.beben * 0.45, zuf(-1, 1) * E.beben * 0.45);
+      c.save(); if (E.beben) c.translate(zuf(-1, 1) * E.beben * 0.45, zuf(-1, 1) * E.beben * 0.45); if (zoom > 0.001 && !E.ruhig) { const zx = x0 + w * f / 2, zy = y0 + h * f / 2; c.translate(zx, zy); c.scale(1 + zoom, 1 + zoom); c.translate(-zx, -zy); }
       if (auftritt) { c.translate(0, auftritt); }
       maleBrett(); if (dunkel > 0.01) { c.fillStyle = `rgba(12,5,30,${dunkel * 0.8})`; c.save(); c.translate(x0, y0); c.fill(klipp); c.restore(); } maleZeiger(); c.restore(); maleHolz(dt);
     }
@@ -526,10 +566,11 @@
     tipp = null; H.zug(m);
   }
   function runter(e) {
-    if (!S || !H.zug) return; M.Ton.start(); let i = feldBei(e.clientX, e.clientY); zeigen = false; if (i < 0) { wahl = -1; return; }
+    if (!S || !H.zug) return; M.Ton.start(); const i = feldBei(e.clientX, e.clientY), da = sperre && !werkzeug ? steinBei(e.clientX, e.clientY) : null; zeigen = false; if (i < 0 && !da) { wahl = -1; return; }
     const altId = wahl >= 0 ? wahlId : 0;
-    // Brennt der angetippte Stein gerade ab, zählt der, der dort landet
-    if (sperre && !werkzeug) { const s = steinBei(e.clientX, e.clientY), j = s ? feldVon(s.id) : -1, it = S.z[j < 0 ? i : j].it; if (!it) return; if (j >= 0) { s.vsq = -4; ton('waehl'); } zug = { id: it.id, x: e.clientX, y: e.clientY, s: null, altId, fertig: 0 }; return; }
+    // Es zählt der Stein, den man sieht, auch wenn er gerade erst über den oberen Rand hereinfällt.
+    // Brennt er schon ab, zählt der, der dort landet
+    if (sperre && !werkzeug) { const s = da, j = s ? feldVon(s.id) : -1, it = j >= 0 ? S.z[j].it : i >= 0 ? S.z[i].it : null; if (!it) return; if (j >= 0) { s.vsq = -4; ton('waehl'); } zug = { id: it.id, x: e.clientX, y: e.clientY, s: null, altId, fertig: 0 }; return; }
     if (sperre) { const p = { clientX: e.clientX, clientY: e.clientY }; sofort(() => { if (werkzeug) runter(p); }); return; }
     if (werkzeug) { if (werkzeug.wahl === 'pfad') { pfad = passt(i) ? [i] : []; zug = { i, pfad: 1 }; return; } if (werkzeug.wahl !== 'paar') { if (passt(i)) H.werkzeug({ i }); else nein(i, -1); return; } }
     tipp = null; const s = amStein(i); zug = { i, x: e.clientX, y: e.clientY, s: K.greifbar(S, i) ? s : null, altId, fertig: 0 }; if (zug.s) { zug.s.vsq = -4; ton('waehl'); }

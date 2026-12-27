@@ -40,8 +40,9 @@ function testbrett() {
   const T = K.neu({ nr: 0, w: 9, h: 9, m: null, f: [0, 1, 2, 3, 4], zg: 20, ziele: [['farbe', 999, 0]], d: [], st: [1, 2] }, 5, {});
   T.z.forEach((z, i) => { z.it.c = (((i / 9) | 0) * 2 + i % 9) % 5; }); return T;
 }
-// Jede Form aus 4 bis 7 zusammenhängenden Steinen gibt ein Feuerwerk, drei Steine geben nichts
-let formen = 0;
+// Jede Form aus 4 bis 7 zusammenhängenden Steinen gibt ein Feuerwerk, drei Steine geben nichts. Keine zwei Formen wirken gleich:
+// Vierer und Fünfer haben je ihr eigenes, Sechser und Siebner schlagen je in ihrer eigenen Form ein
+let formen = 0; const eigene = { 4: new Map(), 5: new Map(), 6: new Map(), 7: new Map() };
 function pruefeFormen() {
   let alle = [[[0, 0]]]; const norm = (z) => { const a = Math.min(...z.map((q) => q[0])), b = Math.min(...z.map((q) => q[1])); return z.map(([x, y]) => [x - a, y - b]).sort((p, q) => p[0] - q[0] || p[1] - q[1]); };
   for (let n = 2; n <= 7; n++) {
@@ -52,8 +53,14 @@ function pruefeFormen() {
       const g = K.gruppen(T, [li[0]]), gerade = z.every((q) => q[0] === z[0][0]) || z.every((q) => q[1] === z[0][1]); formen++;
       if (n === 3) { if (g.length !== (gerade ? 1 : 0) || (g[0] && K.lohn(g[0], 9))) klage('Dreierform falsch: ' + JSON.stringify(z)); continue; }
       if (g.length !== 1 || g[0].z.length !== n || !K.lohn(g[0], 9)) klage('Form ohne Feuerwerk: ' + JSON.stringify(z));
+      else {
+        const s = K.lohn(g[0], 9), form = K.formSchluessel(z), wie = n < 6 ? (s === 1 ? 2 : s) : s + ':' + K.formSchluessel(K.muster(s, 100 * 201 + 100, 201, 201, K.formVon(g[0].z, 9)).filter((v) => Math.abs(v[0] - 100) < 16 && Math.abs(v[1] - 100) < 16).map((v) => v[0] + ',' + v[1]).filter((v, i, a) => a.indexOf(v) === i).map((v) => v.split(',').map(Number)));
+        const m = eigene[n]; if (!m.has(form)) m.set(form, wie); else if (n < 6 && m.get(form) !== wie) klage('Gedrehte Form gibt etwas anderes: ' + JSON.stringify(z));
+      }
     }
   }
+  const alleWege = Object.values(eigene).flatMap((m) => [...m.values()]); if (new Set(alleWege).size !== alleWege.length) klage(`${alleWege.length} Formen, aber nur ${new Set(alleWege).size} verschiedene Wirkungen`);
+  if ([4, 5, 6, 7].map((n) => eigene[n].size).join() !== '5,12,35,108') klage('Formen gezählt: ' + [4, 5, 6, 7].map((n) => eigene[n].size).join());
 }
 // Zwei Feuerwerke zusammen treffen mindestens, was beide einzeln treffen
 let paare = 0;
@@ -63,13 +70,13 @@ function pruefePaare() {
     const ph = K.zug(T, sb ? { a: 40, b: 41 } : { a: 40 }, true), hit = ph.find((p) => p.p === 'hit'), weg = new Set(), art = new Set();
     hit.ev.forEach((e) => { if (e.e === 'weg') weg.add(e.i); if (e.e === 'boom') art.add(e.s); if (e.e === 'sprung') art.add(3); if (e.e === 'mach') weg.add(e.i); }); return { weg, art };
   };
-  const einzeln = {}; for (let s = 1; s <= 7; s++) einzeln[s] = spiel(s);
-  for (let a = 1; a <= 7; a++) for (let b = a; b <= 7; b++) {
+  const einzeln = {}; for (let s = 1; s <= 21; s++) einzeln[s] = spiel(s);
+  for (let a = 1; a <= 21; a++) for (let b = a; b <= 21; b++) {
     const k = spiel(a, b); paare++;
     for (const s of [a, b]) {
       if (!(k.art.has(s) || (s < 3 && (k.art.has(1) || k.art.has(2))))) klage(`Paar ${a}+${b}: Wirkung ${s} fehlt`);
-      if (s === 3 || s === 5 || a === 3 || b === 3 || b === 5) continue;      // Frosch und Rad suchen sich ihren Ort selbst
-      const sp = s < 3 && a < 3 && b < 3 ? [] : [...einzeln[s].weg].map((i) => i + 1).filter((i) => i % 9 && i !== 41 && i !== 40);
+      if ([a, b].some((v) => v === 3 || v === 5) || s === 19 || s === 21) continue;      // Frosch, Rad, Kettenblitz und Meteor suchen sich ihren Ort selbst
+      const sp = s < 3 && a < 3 && b < 3 ? [] : [...einzeln[s].weg].map((i) => (s === 15 ? i : i + 1)).filter((i) => (s === 15 || i % 9) && i !== 41 && i !== 40);      // Das Paar zündet ein Feld weiter rechts, die Ecken bleiben, wo sie sind
       const fehlt = sp.filter((i) => !k.weg.has(i)); if (fehlt.length) klage(`Paar ${a}+${b}: ${fehlt.length} Felder von ${s} fehlen`);
     }
   }
@@ -91,7 +98,7 @@ function pruefeWerkzeugpaare() {
 }
 async function los() {
   if (LEVEL.length !== 300) klage('Es sind ' + LEVEL.length + ' statt 300 Level');
-  if (POWERUPS.length !== 30) klage('Es sind ' + POWERUPS.length + ' statt 30 Powerups');
+  if (POWERUPS.length !== 44) klage('Es sind ' + POWERUPS.length + ' statt 44 Powerups');
   if (new Set(SCHACHTELN.map((s) => s.h)).size !== 30) klage('Hindernisse sind nicht 30 verschiedene');
   pruefeFormen(); pruefePaare(); pruefeWerkzeugpaare();
   for (let n = 1; n <= LEVEL.length; n++) {

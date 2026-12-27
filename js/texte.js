@@ -82,17 +82,32 @@
     { n: 'Hufeisen', z: 'Hufeisen', g: '#e9e0cf', d: '#a8987f', h: '#ffffff', f: '#fff3d8' },
   ];
 
-  /* Die 30 Powerups.
+  /* Die 44 Powerups: 20 Feuerwerke, 18 Werkzeuge, 6 Starthilfen.
+     mu: die Form, aus der ein Feuerwerk entsteht
      art: 'fw' entsteht auf dem Brett · 'wz' Werkzeug im Spiel · 'st' Starthilfe vor dem Spiel
      ab: Level, ab dem es im Koffer liegt · p: Preis in Sternen
      wahl: was man antippt – 'feld', 'stein', 'paar', 'pfad' oder nichts */
   M.POWERUPS = [
-    { id: 'rakete', art: 'fw', n: 'Rakete', form: '4 in einer Reihe oder als L', t: 'Fegt eine ganze Reihe oder Spalte leer.' },
-    { id: 'frosch', art: 'fw', n: 'Knallfrosch', form: '4 als Quadrat, T oder Z', t: 'Trifft seine Nachbarn und springt dann auf ein Ziel.' },
-    { id: 'boeller', art: 'fw', n: 'Böller', form: '5 in jeder Form mit Knick', t: 'Sprengt alles im Umkreis von zwei Feldern.' },
-    { id: 'rad', art: 'fw', n: 'Feuerrad', form: '5 in gerader Reihe', t: 'Holt alle Steine einer Farbe. Tausch es mit der Farbe, die du willst.' },
-    { id: 'komet', art: 'fw', n: 'Komet', form: '6 oder 7 zusammen', t: 'Schlägt ein und räumt drei Reihen und drei Spalten.' },
-    { id: 'nova', art: 'fw', n: 'Supernova', form: '8 oder mehr zusammen', t: 'Trifft jedes Feld auf dem Brett.' },
+    { id: 'rakete', art: 'fw', n: 'Rakete', form: '4 in einer Reihe', mu: ['XXXX'], t: 'Fegt eine ganze Reihe oder Spalte leer.' },
+    { id: 'frosch', art: 'fw', n: 'Knallfrosch', form: '4 als Quadrat', mu: ['XX', 'XX'], t: 'Trifft seine Nachbarn und springt dann auf ein Ziel.' },
+    { id: 'winkel', art: 'fw', n: 'Winkelblitz', form: '4 als L', mu: ['X.', 'X.', 'XX'], t: 'Zwei Strahlen im rechten Winkel, immer in die längeren Richtungen.' },
+    { id: 'dreizack', art: 'fw', n: 'Dreizack', form: '4 als T', mu: ['XXX', '.X.'], t: 'Drei Strahlen, jeder vier Felder weit.' },
+    { id: 'schwaermer', art: 'fw', n: 'Schwärmer', form: '4 als Z', mu: ['XX.', '.XX'], t: 'Saust im Zickzack quer über das ganze Brett.' },
+    { id: 'rad', art: 'fw', n: 'Feuerrad', form: '5 in einer Reihe', mu: ['XXXXX'], t: 'Holt alle Steine einer Farbe. Tausch es mit der Farbe, die du willst.' },
+    { id: 'boeller', art: 'fw', n: 'Böller', form: '5 als Fahne: Quadrat und ein Stein', mu: ['XX', 'XX', 'X.'], t: 'Sprengt alles im Umkreis von zwei Feldern.' },
+    { id: 'zwillingsrakete', art: 'fw', n: 'Zwillingsrakete', form: '5 als langes L', mu: ['X.', 'X.', 'X.', 'XX'], t: 'Zwei Raketen fegen die Reihe darüber und die Reihe darunter leer.' },
+    { id: 'schlange', art: 'fw', n: 'Feuerschlange', form: '5 als langes Z', mu: ['XX..', '.XXX'], t: 'Schlängelt sich waagrecht und senkrecht durch das Brett.' },
+    { id: 'kreuzrakete', art: 'fw', n: 'Kreuzrakete', form: '5 als grosses T', mu: ['XXX', '.X.', '.X.'], t: 'Fegt die ganze Reihe und die ganze Spalte leer.' },
+    { id: 'feuerring', art: 'fw', n: 'Feuerring', form: '5 als U', mu: ['X.X', 'XXX'], t: 'Brennt einen Ring mit zwei Feldern Abstand rundherum.' },
+    { id: 'ecken', art: 'fw', n: 'Eckenzünder', form: '5 als grosser Winkel', mu: ['X..', 'X..', 'XXX'], t: 'Zündet in allen vier Ecken des Bretts zugleich.' },
+    { id: 'schere', art: 'fw', n: 'Scherenfeuer', form: '5 als Treppe', mu: ['X..', 'XX.', '.XX'], t: 'Schneidet beide Diagonalen durch das ganze Brett.' },
+    { id: 'achtstern', art: 'fw', n: 'Achtstern', form: '5 als Kreuz', mu: ['.X.', 'XXX', '.X.'], t: 'Strahlt in alle acht Richtungen bis zum Rand.' },
+    { id: 'konfetti', art: 'fw', n: 'Konfettibombe', form: '5 als Reihe mit Beule', mu: ['..X.', 'XXXX'], t: 'Trifft rundherum jedes zweite Feld, wie auf einem Schachbrett.' },
+    { id: 'kettenblitz', art: 'fw', n: 'Kettenblitz', form: '5 als grosses Z', mu: ['XX.', '.X.', '.XX'], t: 'Springt nacheinander auf die sechs wichtigsten Felder.' },
+    { id: 'muehle', art: 'fw', n: 'Feuermühle', form: '5 als Windrad', mu: ['.XX', 'XX.', '.X.'], t: 'Vier gebogene Flügel wirbeln um die Mitte.' },
+    { id: 'komet', art: 'fw', n: 'Komet', form: '6 zusammen', mu: ['XXX', 'XXX'], t: 'Schlägt in genau der Form ein, die du gelegt hast, doppelt so gross. Dazu Reihe und Spalte.' },
+    { id: 'meteor', art: 'fw', n: 'Meteor', form: '7 zusammen', mu: ['X.X', 'XXX', 'X.X'], t: 'Schlägt zweimal in deiner Form ein: hier und auf dem wichtigsten Ziel.' },
+    { id: 'nova', art: 'fw', n: 'Supernova', form: '8 oder mehr zusammen', mu: ['XXX', 'XXX', 'XX.'], t: 'Trifft jedes Feld auf dem Brett.' },
 
     { id: 'zuendholz', art: 'wz', ab: 3, p: 2, wahl: 'feld', n: 'Zündholz', t: 'Trifft ein einzelnes Feld.' },
     { id: 'wunderkerze', art: 'wz', ab: 7, p: 3, wahl: 'feld', n: 'Wunderkerze', t: 'Brennt ein Quadrat von 3 × 3 Feldern frei.' },
@@ -122,7 +137,8 @@
   ];
   M.PU = {};
   M.POWERUPS.forEach((p) => { M.PU[p.id] = p; });
-  // Je zwei Feuerwerke zusammen: beide Wirkungen in einem
+  // Je zwei Feuerwerke zusammen: beide Wirkungen in einem. Für alle Paare, die hier nicht stehen, gilt KOMBIREGEL
+  M.KOMBIREGEL = [['frosch', 'Zwei Frösche tragen das andere Feuerwerk auf zwei Ziele.'], ['rad', 'Alle Steine einer Farbe werden zum anderen Feuerwerk.'], ['nova', 'Das andere Feuerwerk zündet, dann folgen zwei Supernova-Wellen.'], ['', 'Beide zünden zugleich und danach noch einmal auf dem wichtigsten Ziel.']];
   M.KOMBI = [
     ['rakete', 'rakete', 'Reihe und Spalte zugleich.'],
     ['rakete', 'frosch', 'Der Frosch trägt die Rakete zu einem Ziel und zündet sie dort.'],
@@ -153,5 +169,5 @@
     nr: 0, w: 8, h: 8, loch: [], zg: 20, ziele: [], d: [], endlos: { punkte: 2000, mehr: 50, dicht: 0.3 },
     laden: [['wunderkerze', 5], ['rakete', 5], ['frosch', 6], ['farbpulver', 6], ['boeller', 8], ['bengal', 10], ['komet', 10], ['rad', 12], ['spiegelkugel', 12], ['nova', 15]],
   };
-  M.FWNAME = ['', 'rakete', 'rakete', 'frosch', 'boeller', 'rad', 'komet', 'nova'];
+  M.FWNAME = ['', 'rakete', 'rakete', 'frosch', 'boeller', 'rad', 'komet', 'nova', 'winkel', 'dreizack', 'schwaermer', 'zwillingsrakete', 'schlange', 'kreuzrakete', 'feuerring', 'ecken', 'schere', 'achtstern', 'konfetti', 'kettenblitz', 'muehle', 'meteor'];
 })(typeof self !== 'undefined' ? self : this);

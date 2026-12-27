@@ -11,7 +11,7 @@
     granit: 9, rauch: 1.5, laterne: 4, gitter: 1, spinne: 6, honig: 3, katze: 8, chamaeleon: 4, tresor: 7, wirbel: 6,
     birne: 7, kugel: 5, maulwurf: 8, loescher: 6, zwilling: 6, geist: 9, speier: 4,
   };
-  const WERT = [0, 4, 4, 4, 5, 9, 9, 13];
+  const WERT = [0, 4, 4, 4, 5, 9, 9, 13, 4.5, 4.5, 4, 6, 5.5, 6.5, 5, 5.5, 5.5, 9, 6, 6, 6, 11];
 
   function bewerte(S) {
     if (S.status === 'sieg' || K.gewonnen(S)) return 1e6 + S.mv * 50 + S.punkte / 100;

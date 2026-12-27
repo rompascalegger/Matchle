@@ -159,8 +159,8 @@
     const musik = reihe(ziel), klang = reihe(ziel2), lager = {}, aktiv = new Set(); let zahl = 0;
     function pult(R, name) { let p = R.p[name]; if (p) return p; const [nass, pegel] = PLATZ[name], g = ac.createGain(), w = ac.createGain(); g.gain.value = pegel; w.gain.value = nass; g.connect(R.dry); g.connect(w); w.connect(R.wet); return (R.p[name] = g); }
     /* Eine Note. art: Instrument, m: Tonhöhe (Midi), t: Zeitpunkt, d: Dauer, v: Stärke 0 bis 1 (auch Klangfarbe), pegel: nur Lautstärke.
-       Bei Gedränge fallen leise Geräusche weg, Musiknoten nie. */
-    function note(art, m, t, d, v, R, pegel) {
+       Bei Gedränge fallen leise Geräusche weg, Musiknoten nie. bindet: gibt einen Griff zurück, um den Ton früher ausklingen zu lassen */
+    function note(art, m, t, d, v, R, pegel, bindet) {
       const P = PLATZ[art], s = klangVon(art, m), u = pegel || 1; R = R || klang; if (!s || v <= 0.003 || (R === klang && (zahl > GRENZE * 1.6 || (zahl > GRENZE && v < 0.55)))) return;
       const q = ac.createBufferSource(), g = ac.createGain(), an = P[2]; t = Math.max(t, ac.currentTime); lagerB(s); q.buffer = lager[s.id]; q.playbackRate.value = hz(m) / s.f; let ende;
       if (s.lb) {
@@ -169,7 +169,8 @@
         const a = Math.min(an * (1.5 - v * 0.7), d * 0.4), x = g.gain, w = v * u; x.setValueAtTime(0, t); x.linearRampToValueAtTime(w * (blech ? 1.06 : 0.92), t + a); if (d > 0.75) { x.linearRampToValueAtTime(w, t + d * 0.5); x.linearRampToValueAtTime(w * 0.8, t + d); } else x.setValueAtTime(w * (blech ? 1.06 : 0.92), t + Math.max(a, d * 0.9)); x.setTargetAtTime(0, t + d, P[3]); ende = t + d + P[3] * 6;
         q.connect(f); f.connect(g); q.start(t, Math.random() * 0.2);
       } else { g.gain.value = v * u; if (d && (art === 'harfe' || art === 'pizz')) g.gain.setTargetAtTime(0, t + Math.max(d, 0.9), 0.35); q.connect(g); q.start(t); ende = t + s.d.length / s.sr / q.playbackRate.value; }
-      g.connect(pult(R, art)); q.stop(ende); const e = { q, g, R }; aktiv.add(e); if (R === klang) zahl++; q.onended = () => { if (aktiv.delete(e) && R === klang) zahl--; g.disconnect(); };
+      const b = bindet ? ac.createGain() : null; if (b) { g.connect(b); b.connect(pult(R, art)); } else g.connect(pult(R, art)); q.stop(ende); const e = { q, g, R }; aktiv.add(e); if (R === klang) zahl++; q.onended = () => { if (aktiv.delete(e) && R === klang) zahl--; g.disconnect(); if (b) b.disconnect(); };
+      return b && { ende: (z) => b.gain.setTargetAtTime(0, Math.max(z, ac.currentTime), 0.07) };
     }
     function lagerB(s) { if (s.id == null) s.id = ++laufnr; if (!lager[s.id]) { const b = ac.createBuffer(1, s.d.length, s.sr); b.copyToChannel(s.d, 0); lager[s.id] = b; } }
     return { ac, note, musik, klang, aktiv, still(ms) { const t = ac.currentTime; for (const e of aktiv) if (e.R === musik) { try { e.g.gain.cancelScheduledValues(t); e.g.gain.setTargetAtTime(0, t, ms / 3000); e.q.stop(t + ms / 1000 * 1.6); } catch (x) { /* schon verklungen */ } } } };
@@ -178,32 +179,31 @@
   // ---------- 3. Noten ----------
   // Ton/Länge in Achteln, ein Strich je Takt. Harmonie steht vor dem Doppelpunkt.
   const STUECKE = {
-    walzer: { titel: 'Zündholzwalzer', ton: 2, art: 'walzer', achtel: 6, tempo: 154, teile: {
-      A: `D: A4/2 D5/2 F#5/2 | D: A5/4 F#5/2 | G: G5/2 B5/3 A5/1 | Em7: G5/4 E5/2 | A7: C#5/2 E5/2 G5/2 | A7: B5/4 A5/2 | D: F#5/2 A5/2 D6/2 | Bm: C#6/2 B5/4
-        | G: B5/2 A5/2 G5/2 | Gm: Bb5/4 G5/2 | D/A: F#5/2 A5/2 D6/2 | B7: B5/4 A5/2 | Em7: G5/2 F#5/2 E5/2 | A7: C#5/2 E5/2 G5/2 | D: F#5/3 E5/1 D5/2 | D: D5/4 -/2`,
-      B: `Bm: F#5/4 B5/2 | Bm: D6/4 C#6/2 | Em: B5/2 G5/2 E5/2 | Em: G5/6 | F#7: A#4/2 C#5/2 E5/2 | F#7: G5/2 F#5/4 | Bm: D5/2 F#5/2 B5/2 | Bm: F#5/6
-        | G: B4/2 D5/2 G5/2 | A7: C#6/4 B5/2 | D: A5/2 F#5/2 D5/2 | G: B5/4 G5/2 | Em7: E5/2 G5/2 B5/2 | F#7: A#5/4 F#5/2 | Bm: B5/4 F#5/2 | A7: A5/2 G5/2 E5/2`,
-      C: `G: D5/2 G5/3 A5/1 | G: B5/4 D5/2 | D7: C6/2 A5/2 F#5/2 | D7: A5/6 | D7: F#5/2 A5/3 B5/1 | D7: E6/2 D6/4 | G: B5/2 G5/2 D5/2 | G: G5/6
-        | C: E5/2 G5/2 C6/2 | Cm: Eb6/4 C6/2 | G/D: B5/2 D6/2 B5/2 | E7: G#5/4 B5/2 | Am: A5/2 C6/2 E6/2 | D7: D6/2 C6/2 A5/2 | G: G5/3 F#5/1 G5/2 | A7: G5/2 E5/2 C#5/2`,
+    walzer: { titel: 'Zündholzwalzer', ton: 2, art: 'walzer', achtel: 6, tempo: 126, teile: {
+      A: `D: A4/2 D5/2 F#5/2 | D: A5/4 F#5/2 | G: G5/2 B5/3 A5/1 | G: G5/4 E5/2 | A7: C#5/2 E5/2 G5/2 | A7: B5/4 A5/2 | D: F#5/2 A5/2 F#5/2 | D: D5/4 A4/2
+        | D: A4/2 D5/2 F#5/2 | D: D6/4 A5/2 | G: B5/2 A5/2 G5/2 | G: B5/4 G5/2 | D: F#5/2 A5/2 F#5/2 | A7: E5/3 F#5/1 G5/2 | D: F#5/3 E5/1 D5/2 | D: D5/4 -/2`,
+      B: `G: B5/3 C6/1 D6/2 | G: B5/4 G5/2 | D: A5/3 B5/1 A5/2 | D: F#5/4 D5/2 | A7: E5/2 G5/2 B5/2 | A7: A5/4 G5/2 | D: F#5/2 A5/2 D6/2 | D: A5/6
+        | G: D6/2 B5/2 G5/2 | G: B5/4 D6/2 | D: A5/2 F#5/2 D5/2 | D: A5/4 F#5/2 | E7: G#5/2 B5/2 D6/2 | E7: B5/4 G#5/2 | A7: A5/2 C#6/2 B5/2 | A7: A5/2 G5/2 E5/2`,
+      C: `G: D5/2 G5/3 A5/1 | G: B5/4 D5/2 | D7: C6/2 A5/2 F#5/2 | D7: A5/6 | D7: F#5/2 A5/3 B5/1 | D7: D6/4 C6/2 | G: B5/2 G5/2 D5/2 | G: G5/6
+        | C: E5/2 G5/2 C6/2 | C: E6/4 C6/2 | G/D: B5/2 D6/2 B5/2 | G: G5/4 B5/2 | D7: A5/2 C6/2 A5/2 | D7: D6/2 C6/2 A5/2 | G: G5/3 F#5/1 G5/2 | A7: G5/2 E5/2 C#5/2`,
     }, form: [['A', 0], ['A', 1], ['B', 2], ['A', 3], ['C', 4], ['C', 5], ['B', 1], ['A', 6]] },
-    polka: { titel: 'Zunderpolka', ton: 7, art: 'polka', achtel: 4, tempo: 112, teile: {
-      A: `G: D5/.5 E5/.5 D5/.5 B4/.5 G4/1 B4/1 | G: D5/1 G5/1 B5/1 G5/1 | D7: F#5/.5 G5/.5 F#5/.5 D5/.5 C5/1 D5/1 | G: B4/1 D5/1 G5/2 | C: E5/.5 F#5/.5 E5/.5 C5/.5 G5/1 E5/1 | G/D: D5/1 B5/1 G5/1 D5/1 | D7: C5/.5 D5/.5 E5/.5 F#5/.5 A5/1 F#5/1 | G: G5/1 B5/1 G5/2`,
-      B: `Em: B5/1 G5/1 E5/1 G5/1 | Em: B5/.5 C6/.5 B5/.5 A5/.5 G5/2 | Am: C6/1 A5/1 E5/1 A5/1 | Am: C6/.5 D6/.5 C6/.5 B5/.5 A5/2 | D7: D5/1 F#5/1 A5/1 C6/1 | D7: B5/.5 A5/.5 F#5/.5 D5/.5 A5/2 | G: B5/1 D6/1 B5/1 G5/1 | D7: A5/1 F#5/1 D5/2`,
-      C: `C: G5/1.5 E5/.5 C5/1 E5/1 | C: G5/1 C6/1 E6/2 | G7: D6/1.5 B5/.5 G5/1 B5/1 | G7: F5/1 G5/1 B5/2 | G7: D5/.5 F5/.5 B5/.5 D6/.5 F5/1 D5/1 | G7: B5/1 A5/1 G5/2 | C: E5/1 G5/1 C6/1 E6/1 | D7: D6/1 C6/1 A5/1 F#5/1`,
+    lied: { titel: 'Zunderhüpfer', ton: 7, art: 'lied', achtel: 4, tempo: 92, teile: {
+      A: `G: D5/1.5 E5/.5 D5/1 G5/1 | G: B5/2 G5/2 | D7: A5/1.5 B5/.5 A5/1 F#5/1 | G: G5/2 D5/2 | C: E5/1.5 F#5/.5 G5/1 C6/1 | G/D: B5/2 G5/2 | D7: A5/1.5 G5/.5 F#5/1 A5/1 | G: G5/3 -/1`,
+      B: `C: E5/1 G5/1 C6/2 | G: B5/1.5 A5/.5 G5/2 | D7: F#5/1 A5/1 C6/2 | G: B5/1.5 A5/.5 B5/2 | C: C6/1 G5/1 E5/2 | G/D: D5/1 G5/1 B5/2 | A7: A5/1.5 B5/.5 C#6/1 A5/1 | D7: D6/2 A5/2`,
+      C: `C: G5/1.5 A5/.5 G5/1 E5/1 | C: C6/2 G5/2 | G7: F5/1.5 G5/.5 F5/1 D5/1 | G7: B5/2 G5/2 | C: E5/1 G5/1 C6/1 E6/1 | F: C6/2 A5/2 | G7: B5/1.5 A5/.5 G5/1 B5/1 | D7: A5/2 F#5/2`,
     }, form: [['A', 0], ['A', 1], ['B', 2], ['A', 3], ['C', 4], ['C', 5], ['A', 1], ['B', 6], ['A', 6]] },
-    nacht: { titel: 'Glutnacht', fein: -0.8, ton: 5, art: 'nacht', achtel: 8, tempo: 78, teile: {
-      A: `F: C5/3 F5/1 A5/4 | Dm7: A5/1 G5/1 F5/2 D5/4 | Bb: D5/3 F5/1 Bb5/3 A5/1 | C7: G5/6 E5/2 | Am7: E5/3 G5/1 C6/4 | D7: A5/2 F#5/2 C6/2 A5/2 | Gm7: Bb5/3 A5/1 G5/2 F5/2 | C7: E5/4 G5/2 Bb5/2
-        | F: A5/3 G5/1 F5/4 | Bbm: Db6/4 Bb5/2 F5/2 | F/A: A5/3 C6/1 F6/4 | D7: F#5/2 A5/2 C6/2 D6/2 | Gm7: Bb5/4 G5/2 D5/2 | C7: E5/2 G5/2 Bb5/2 C6/2 | F: A5/2 G5/1 F5/5 | F: F5/6 -/2`,
-      B: `Dm: A4/2 D5/2 F5/2 A5/2 | Gm: Bb5/4 A5/2 G5/2 | C7: E5/2 G5/2 Bb5/2 G5/2 | F: A5/6 F5/2 | Bb: D5/2 F5/2 Bb5/2 D6/2 | Gm7: Bb5/3 A5/1 G5/4 | A7: C#5/2 E5/2 G5/2 A5/2 | C7: Bb5/2 G5/2 E5/4`,
+    nacht: { titel: 'Glutnacht', ton: 5, art: 'nacht', achtel: 8, tempo: 84, teile: {
+      A: `F: C5/3 F5/1 A5/4 | F: A5/2 C6/2 A5/4 | Bb: D5/3 F5/1 Bb5/4 | C7: G5/3 A5/1 G5/2 E5/2 | F: A5/3 G5/1 F5/2 A5/2 | Bb: D6/4 Bb5/4 | C7: C6/2 Bb5/2 G5/2 E5/2 | F: F5/6 -/2`,
+      B: `Bb: F5/2 Bb5/2 D6/4 | F: C6/3 A5/1 F5/4 | C7: E5/2 G5/2 Bb5/4 | F: A5/6 F5/2 | Bb: D6/3 C6/1 Bb5/4 | F: A5/2 C6/2 F6/4 | G7: D6/2 B5/2 G5/2 B5/2 | C7: C6/4 Bb5/2 G5/2`,
     }, form: [['A', 0], ['B', 4], ['A', 1], ['B', 2], ['A', 3]] },
-    tanz: { titel: 'Funkentanz', ton: 9, art: 'tanz', achtel: 6, tempo: 174, teile: {
-      A: `Am: A5/1 G#5/1 A5/1 C6/1 B5/1 A5/1 | Am: E5/1 A5/1 C6/1 E6/3 | Dm: F6/1 E6/1 D6/1 A5/1 D6/1 F6/1 | E7: E6/3 B5/3 | E7: G#5/1 B5/1 D6/1 E6/1 D6/1 B5/1 | Am: C6/1 B5/1 A5/1 E5/3 | E7: B5/1 C6/1 D6/1 G#5/1 A5/1 B5/1 | Am: A5/3 A5/3`,
-      B: `C: G5/1 C6/1 E6/1 G6/3 | G7: F6/1 D6/1 B5/1 G5/3 | Dm: A5/1 D6/1 F6/1 A5/1 D6/1 E6/1 | Am: C6/3 E5/3 | F: A5/1 C6/1 F6/1 A5/1 C6/1 F6/1 | C: E6/1 C6/1 G5/1 E5/3 | E7: D6/1 B5/1 G#5/1 E5/1 G#5/1 B5/1 | E7: E6/3 D6/1 C6/1 B5/1`,
+    tanz: { titel: 'Funkentanz', ton: 0, art: 'tanz', achtel: 6, tempo: 126, teile: {
+      A: `C: E5/2 G5/1 C6/2 G5/1 | C: E6/3 C6/3 | F: A5/2 C6/1 A5/2 F5/1 | C: G5/3 E5/3 | G7: D5/2 F5/1 B5/2 A5/1 | C: G5/2 E5/1 C5/3 | G7: F5/2 D5/1 G5/2 B5/1 | C: C6/3 G5/3`,
+      B: `F: C6/2 A5/1 F5/2 A5/1 | F: C6/3 F6/3 | C: E6/2 C6/1 G5/2 C6/1 | C: E6/6 | G7: D6/2 B5/1 G5/2 B5/1 | C: C6/2 G5/1 E5/3 | D7: F#5/2 A5/1 D6/2 C6/1 | G7: B5/3 G5/3`,
     }, form: [['A', 0], ['A', 1], ['B', 2], ['A', 3], ['B', 5], ['B', 6], ['A', 6]] },
-    ouvertuere: { titel: 'Ouvertüre in Rot und Gold', ton: 2, art: 'marsch', achtel: 8, tempo: 96, teile: {
-      A: `D: A4/2 D5/2 F#5/2 A5/2 | G: B5/3 A5/1 G5/2 D5/2 | D/F#: F#5/2 A5/2 D6/4 | A: C#6/3 B5/1 A5/4 | Bm: D6/3 C#6/1 B5/2 F#5/2 | Em: G5/3 F#5/1 E5/2 B5/2 | A7: A5/2 G5/2 E5/2 C#5/2 | D: D5/6 A4/2
-        | G: B4/2 D5/2 G5/2 B5/2 | D: A5/3 G5/1 F#5/4 | Em: E5/2 G5/2 B5/2 E6/2 | F#7: C#6/4 A#5/4 | Bm: B5/2 D6/2 F#6/3 D6/1 | G: B5/2 G5/2 B5/2 D6/2 | A7: E6/3 C#6/1 A5/2 C#6/2 | D: D6/8`,
-      B: `Bb: D5/2 F5/2 Bb5/4 | F: A5/3 G5/1 F5/4 | Gm: Bb5/2 A5/2 G5/2 D5/2 | D: F#5/2 A5/2 D6/4 | Bb: F5/2 Bb5/2 D6/4 | C: E6/3 D6/1 C6/4 | A: C#6/2 E6/2 C#6/2 A5/2 | A7: G5/2 A5/2 B5/2 C#6/2`,
+    ouvertuere: { titel: 'Spaziergang in Rot und Gold', ton: 2, art: 'marsch', achtel: 8, tempo: 92, teile: {
+      A: `D: A4/2 D5/2 F#5/3 A5/1 | G: B5/3 A5/1 G5/4 | D/F#: F#5/2 A5/2 D6/4 | A: C#6/3 B5/1 A5/4 | G: B5/3 C#6/1 D6/2 B5/2 | D: A5/3 F#5/1 D5/4 | A7: E5/2 G5/2 B5/2 C#6/2 | D: D6/6 -/2
+        | G: B5/3 A5/1 G5/2 B5/2 | D: A5/3 G5/1 F#5/4 | G: G5/2 B5/2 D6/4 | A: C#6/3 B5/1 A5/4 | D: F#5/2 A5/2 D6/2 F#6/2 | G: D6/3 B5/1 G5/4 | A7: E5/2 A5/2 C#6/2 E6/2 | D: D6/8`,
+      B: `G: D5/2 G5/2 B5/4 | C: E6/3 D6/1 C6/4 | G: B5/2 D6/2 B5/2 G5/2 | D: A5/3 B5/1 A5/4 | C: G5/2 C6/2 E6/4 | G: D6/3 B5/1 G5/4 | E7: G#5/2 B5/2 E6/2 D6/2 | A7: C#6/4 E5/2 G5/2`,
     }, form: [['A', 1], ['B', 4], ['A', 3], ['B', 2], ['A', 6]] },
   };
   const NAME = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, vz = (s) => (s === '#' ? 1 : s === 'b' ? -1 : 0);
@@ -214,17 +214,18 @@
 
   /* Orchestersatz: wer spielt was.
      mel: Melodie [Instrument, Oktave, Stärke] · zwei: zweite Stimme darunter · gegen: Gegenmelodie aus Leittönen
-     nach: Nachschlag · flaeche: liegende Akkorde · bass · harfe: Arpeggien · schlag: Schlagwerk 0 bis 3 */
+     nach: Begleitakkorde · flaeche: liegende Akkorde · bass · harfe: langsame Arpeggien · schlag: Schlagwerk 0 bis 2, nur am Anfang eines Teils
+     Freundlich und ruhig: Dur-Melodien, die ein wenig hüpfen, darunter ein leichter Bass. Kein durchlaufender Puls */
   const ZIEL = 0.14;          // so laut spielt die Kapelle, unabhängig von der Besetzung
   const FEIN = [0, 0.3, 0.8, 0.1, -0.4, -0.2, -0.1]; // gemessener Rest je Besetzung in Dezibel (tools/orchester.html)
   const SATZ = [
-    { mel: [['oboe', 0, 0.62]], nach: ['pizz'], bass: ['pizz'], schlag: 0, g: 0.62 },
-    { mel: [['violine', 0, 0.66]], zwei: [['violine2', 0.42]], gegen: ['klarinette', 0.36], nach: ['pizz'], bass: ['pizz', 'bass'], flaeche: ['viola', 0.22], schlag: 1, g: 0.72 },
-    { mel: [['cello', -12, 0.8], ['fagott', -12, 0.4]], gegen: ['floete', 0.4, 12], nach: ['violine2'], bass: ['bass'], harfe: 0.34, schlag: 0, g: 0.7 },
-    { mel: [['violine', 0, 0.72], ['floete', 12, 0.4]], zwei: [['violine2', 0.5], ['oboe', 0.3]], gegen: ['cello', 0.52], nach: ['horn', 'pizz'], bass: ['bass', 'pizz'], flaeche: ['horn', 0.24], schlag: 2, g: 0.82 },
-    { mel: [['klarinette', 0, 0.62], ['celesta', 12, 0.4]], zwei: [['floete', 0.3]], nach: ['pizz'], bass: ['pizz'], harfe: 0.42, flaeche: ['violine2', 0.18], schlag: 0, g: 0.64 },
-    { mel: [['floete', 12, 0.6], ['glocken', 12, 0.36], ['violine', 0, 0.42]], zwei: [['klarinette', 0.4]], gegen: ['horn', 0.4], nach: ['pizz', 'viola'], bass: ['bass', 'pizz'], harfe: 0.3, schlag: 1, g: 0.76 },
-    { mel: [['violine', 0, 0.84], ['violine2', 12, 0.4], ['trompete', 0, 0.5], ['floete', 12, 0.4]], zwei: [['oboe', 0.4], ['horn', 0.46]], gegen: ['posaune', 0.42], nach: ['horn', 'viola', 'pizz'], bass: ['bass', 'cello', 'pizz'], flaeche: ['tremolo', 0.24], schlag: 3, g: 1 },
+    { mel: [['klarinette', 0, 0.62]], nach: ['viola'], bass: ['pizz', 'bass'], schlag: 0, g: 0.62 },
+    { mel: [['violine', 0, 0.66]], zwei: [['violine2', 0.4]], gegen: ['klarinette', 0.34], nach: ['viola'], bass: ['bass', 'pizz'], schlag: 0, g: 0.72 },
+    { mel: [['cello', -12, 0.8], ['fagott', -12, 0.36]], gegen: ['floete', 0.34, 12], nach: ['violine2'], bass: ['bass'], harfe: 0.26, schlag: 0, g: 0.7 },
+    { mel: [['violine', 0, 0.72], ['floete', 0, 0.3]], zwei: [['violine2', 0.46], ['klarinette', 0.28]], gegen: ['cello', 0.5], nach: ['viola'], bass: ['bass', 'pizz'], flaeche: ['horn', 0.22], schlag: 1, g: 0.82 },
+    { mel: [['floete', 0, 0.6], ['fagott', -12, 0.4]], zwei: [['klarinette', 0.3]], nach: ['viola'], bass: ['pizz', 'bass'], harfe: 0.3, flaeche: ['viola', 0.18], schlag: 0, g: 0.64 },
+    { mel: [['violine', 0, 0.6], ['horn', -12, 0.4]], zwei: [['klarinette', 0.36]], gegen: ['cello', 0.4], nach: ['viola'], bass: ['bass', 'pizz'], harfe: 0.24, schlag: 0, g: 0.76 },
+    { mel: [['violine', 0, 0.84], ['violine2', 0, 0.4], ['horn', -12, 0.46]], zwei: [['klarinette', 0.4], ['viola', 0.4]], gegen: ['cello', 0.46], nach: ['viola'], bass: ['bass', 'cello'], flaeche: ['horn', 0.24], schlag: 2, g: 1 },
   ];
 
   // ---------- 4. Kapelle ----------
@@ -238,7 +239,7 @@
     const nah = (pc, um) => { let m = um - (((um - pc) % 12) + 12) % 12; return um - m > 6 ? m + 12 : m; };
     // Mittelstimmen: der Akkordgriff, der sich am wenigsten bewegt
     function griff(a) { const alle = []; for (let m = 52; m <= 73; m++) if (a.t.includes(m % 12)) alle.push(m); let best = null, bw = 1e9; for (let i = 0; i + 2 < alle.length; i++) { const g = [alle[i], alle[i + 1], alle[i + 2]], w = lage ? g.reduce((s, m, k) => s + Math.abs(m - lage[k]), 0) : Math.abs(g[1] - 62); const terz = g.some((m) => m % 12 === a.t[1]) ? 0 : 9; if (w + terz < bw) { bw = w + terz; best = g; } } return (lage = best || lage); }
-    function setze(name, o) { o = o || {}; st = STUECKE[name]; tr = o.tr || 0; schnell = o.schnell || 1; ruhig = o.ruhig || 0; teil = takt = 0; lage = X = null; pegel = 0.6; knapp = false; t0 = ac.currentTime + (o.warte == null ? 0.15 : o.warte); jetzt.length = 0; if (!o.still) { const p = nah((st.ton + tr + 151) % 12, 43); for (let k = 0; k < 7; k++) N('pauke', p, t0 + k * 0.055, 0, 0.05 + k * 0.022); t0 += 0.42; } }
+    function setze(name, o) { o = o || {}; st = STUECKE[name]; tr = o.tr || 0; schnell = o.schnell || 1; ruhig = o.ruhig || 0; teil = takt = 0; lage = X = null; pegel = 0.6; knapp = false; t0 = ac.currentTime + (o.warte == null ? 0.15 : o.warte); jetzt.length = 0; }
     function transp(a) { const v = (x) => (x + tr + 144) % 12; return { r: v(a.r), q: a.q, t: a.t.map(v), b: v(a.b) }; }
     // Die Besetzung folgt nur der Form des Stücks
     function besetzung() {
@@ -254,37 +255,32 @@
     /* Setzt einen Takt ab Zeitpunkt z und gibt seine Länge zurück */
     function setzeTakt(li, i, z) {
       const takt = i, T = li[i], letzter = i === li.length - 1, fo = T.a, a = transp(fo);
-      const tempo = st.tempo * schnell * (knapp ? 1.07 : 1) * (letzter && teil % st.form.length === st.form.length - 1 ? 0.8 : 1), e = 30 / tempo, L = st.achtel * e, G = X.g;
-      if (!sammler) { jetzt.push({ t: z, bis: z + L, a, ton: (st.ton + tr + 144) % 12, satz: nr }); while (jetzt.length > 8) jetzt.shift(); }
+      const tempo = st.tempo * schnell * (letzter && teil % st.form.length === st.form.length - 1 ? 0.8 : 1), e = 30 / tempo, L = st.achtel * e, G = X.g;
+      if (!sammler) { jetzt.push({ t: z, bis: z + L, e, a, ton: (st.ton + tr + 144) % 12, satz: nr, mel: T.n.filter((n) => n.m != null).map((n) => ({ t: z + n.p * e, bis: z + (n.p + n.l) * e, m: n.m + tr })) }); while (jetzt.length > 8) jetzt.shift(); }
       const g = griff(a), at = (p) => z + p * e, bt = nah(a.b, 40), sw = (p) => (p === 0 ? 1.08 : 0.96);
       // Melodie und zweite Stimme
       T.n.forEach((n) => {
-        if (n.m == null) return; const m = n.m + tr, d = n.l * e, lang = n.l >= st.achtel / 2, v = G * sw(n.p) * (1 + (n.m - 78) * 0.006);
-        for (const [art, okt, s] of X.mel) { const h = m + okt; if (art === 'glocken' || art === 'celesta') N(art, h, at(n.p), 0, v * s); else N(art, h > 98 ? h - 12 : h, at(n.p), d * (n.l < 1 ? 0.75 : st.art === 'polka' && n.l === 1 ? 0.62 : 1.02), v * s); }
+        if (n.m == null) return; const m = n.m + tr, d = n.l * e, v = G * sw(n.p) * (1 + (n.m - 78) * 0.006);
+        for (const [art, okt, s] of X.mel) { const h = m + okt; if (art === 'glocken' || art === 'celesta') N(art, h, at(n.p), 0, v * s); else N(art, h > 98 ? h - 12 : h, at(n.p), d * (n.l <= 1 && st.art !== 'nacht' ? 0.82 : 1), v * s); }
         for (const [art, s] of X.zwei || []) { if (n.l < 1) continue; let u = null; for (let q = m - 3; q >= m - 9; q--) if (a.t.includes((q + 144) % 12)) { u = q; break; } if (u != null) N(art, art === 'horn' && u > 72 ? u - 12 : u, at(n.p), d * 0.98, v * s); }
-        // Auf langen Tönen antwortet ein Holzbläser oder die Harfe
-        if (lang && n.p === 0 && X.schlag && takt % 2 && st.art !== 'polka') { const k = Math.min(4, n.l); for (let q = 0; q < k; q++) { const h = nah(a.t[q % a.t.length], 76 + q * 3); N(takt % 4 === 1 ? 'floete' : 'harfe', h, at(n.p + 1 + q * 0.5), e * 0.45, G * 0.24); } }
       });
       // Gegenstimme aus Terz und Septime, in möglichst kleinen Schritten
       if (X.gegen) { const zi = [a.t[1], a.t[a.t.length - 1]].map((pc) => nah(pc, leit)).sort((x, y) => Math.abs(x - leit) - Math.abs(y - leit)), [art, s, okt] = X.gegen; leit = Math.max(50, Math.min(64, zi[0])); const ziel = leit + (okt ? okt + 12 : 0); if (st.achtel === 8 || st.art === 'walzer') { N(art, ziel, at(0), L * 0.62, G * s); let naechst = a.t.map((pc) => nah(pc, ziel + 3)).filter((m) => m !== ziel).sort((x, y) => Math.abs(x - ziel) - Math.abs(y - ziel))[0]; N(art, naechst, at(st.achtel * 0.66), L * 0.33, G * s * 0.85); } else N(art, ziel, at(0), L * 0.95, G * s); }
-      if (X.flaeche && st.art !== 'polka') for (const m of g) N(X.flaeche[0], m, z, L * 1.02, G * X.flaeche[1]);
+      if (X.flaeche) for (const m of g) N(X.flaeche[0], m, z, L * 1.02, G * X.flaeche[1]);
       // Bass und Nachschlag je nach Tanz
       const tief = (m, p, d, s) => { for (const art of X.bass) N(art, art === 'pizz' ? m : art === 'cello' ? m + 12 : m, at(p), d * e, G * s * (art === 'pizz' ? 0.8 : 0.62)); }, quint = nah(a.t[2], bt - 3), oben = (p, d, s) => { for (const art of X.nach) for (const m of g) N(art, m, at(p), d * e, G * s * (art === 'pizz' ? 0.36 : art === 'horn' ? 0.24 : 0.3)); };
-      if (st.art === 'walzer') { tief(takt % 2 && fo.b === fo.r ? quint : bt, 0, 1.8, 1); oben(2, 0.8, 0.9); oben(4, 0.7, 0.72); }
-      else if (st.art === 'polka') { tief(bt, 0, 0.8, 1); tief(quint, 2, 0.8, 0.85); oben(1, 0.5, 0.95); oben(3, 0.5, 0.85); }
-      else if (st.art === 'tanz') { tief(bt, 0, 1, 1); tief(quint, 3, 1, 0.85); for (const p of [1, 2, 4, 5]) oben(p, 0.5, p % 3 === 1 ? 0.85 : 0.65); }
-      else if (st.art === 'nacht') { tief(bt, 0, 3.8, 0.8); tief(quint, 4, 3.8, 0.6); if (!X.harfe) for (let p = 0; p < 8; p++) N('harfe', nah(a.t[[0, 2, 1, 2][p % 4] % a.t.length], [50, 57, 62, 67][p % 4]), at(p), e, G * (p % 4 ? 0.2 : 0.3)); for (const m of g) N('viola', m, z, L, G * 0.2); }
-      else { tief(bt, 0, 1.8, 1); tief(bt, 3, 0.8, 0.5); tief(quint, 4, 1.8, 0.8); tief(bt, 6, 1.6, 0.6); for (const p of [2, 3, 6, 7]) oben(p, 0.6, p % 2 ? 0.6 : 0.85); }
-      if (X.harfe) { const n = st.achtel; for (let p = 0; p < n; p++) { const k = p < n / 2 ? p : n - p, h = nah(a.t[k % a.t.length], 52 + k * 5); N('harfe', h, at(p), e, G * X.harfe * (p ? 0.75 : 1)); } }
-      // Schlagwerk: die Zündholzschachtel hält den Puls, Pauke und Becken gliedern
-      const S = X.schlag, kad = letzter || takt % 8 === 7, gr = (st.ton + tr + 144) % 12, pk = (pc) => nah(pc, 43);
-      if (st.art !== 'nacht') for (let p = 0; p < st.achtel; p += st.art === 'walzer' ? 2 : 1) N('schachtel', 60, at(p), 0, (p === 0 ? 0.32 : 0.16) * (0.5 + S * 0.25) * G);
-      if (S > 0 && takt % 2 === 0) N('triangel', 60, z, 0, 0.3 * G);
-      if (S > 1 && st.art !== 'nacht') { if (st.art === 'tanz') for (let p = 0; p < 6; p++) N('tamburin', 60, at(p), 0, (p % 3 ? 0.2 : 0.42) * G); else if (st.art === 'polka' || st.art === 'marsch') for (let p = 1; p < st.achtel; p += 2) N('schnarre', 60, at(p), 0, 0.22 * G); else N('tamburin', 60, at(2), 0, 0.16 * G); if ([a.r, a.b].includes(gr) || (a.r + 5) % 12 === gr) N('pauke', pk(a.r), z, 0, 0.42 * G); }
-      if (S > 2) { N('trommel', 36, z, 0, 0.26 * G); if (kad) for (let k = 0; k < 8; k++) N('pauke', pk((gr + 7) % 12), at(st.achtel - 2 + k * 0.25), 0, G * (0.1 + k * 0.02)); }
-      if (takt === 0 && S > 1) { N('becken', 60, z, 0, (S > 2 ? 0.3 : 0.2) * G); N('pauke', pk(gr), z, 0, 0.36 * G); }
-      // Fast abgebrannt: Das Stück läuft etwas schneller, und ein Holzklotz tickt wie eine Uhr
-      if (knapp) for (let p = 0; p < st.achtel; p += 2) N('klotz', p ? 58 : 62, at(p), 0, 0.2);
+      if (st.art === 'walzer') { tief(takt % 2 && fo.b === fo.r ? quint : bt, 0, 1.8, 1); oben(2, 1.2, 0.75); oben(4, 1.2, 0.58); }
+      else if (st.art === 'lied') { tief(bt, 0, 0.9, 1); tief(quint, 2, 0.9, 0.8); oben(1, 0.8, 0.62); oben(3, 0.8, 0.55); }
+      else if (st.art === 'tanz') { tief(bt, 0, 1.6, 1); tief(quint, 3, 1.6, 0.75); oben(2, 0.8, 0.6); oben(5, 0.8, 0.5); }
+      else if (st.art === 'nacht') { tief(bt, 0, 3.8, 0.8); tief(quint, 4, 3.8, 0.6); if (!X.harfe) for (let p = 0; p < 8; p += 2) N('harfe', nah(a.t[[0, 2, 1, 2][p / 2] % a.t.length], [50, 57, 62, 67][p / 2]), at(p), e * 2, G * (p % 4 ? 0.2 : 0.28)); for (const m of g) N('viola', m, z, L, G * 0.2); }
+      else { tief(bt, 0, 1.8, 1); tief(quint, 4, 1.8, 0.8); oben(2, 1.3, 0.7); oben(6, 1.3, 0.6); }
+      if (X.harfe) { const n = st.achtel; for (let p = 0; p < n; p += 2) { const k = p < n / 2 ? p : n - p, h = nah(a.t[k % a.t.length], 52 + k * 4); N('harfe', h, at(p), e * 2, G * X.harfe * (p ? 0.75 : 1)); } }
+      // Schlagwerk nur, um grosse Abschnitte leise zu gliedern
+      const S = X.schlag, gr = (st.ton + tr + 144) % 12, pk = (pc) => nah(pc, 43);
+      if (S > 0 && takt === 0) { N('triangel', 60, z, 0, 0.2 * G); N('pauke', pk(gr), z, 0, 0.28 * G); }
+      if (S > 1) { if (takt === 0) N('becken', 60, z, 0, 0.12 * G); else if (letzter) N('pauke', pk(a.r), z, 0, 0.24 * G); }
+      // Fast abgebrannt: ein Holzklotz tickt leise wie eine langsame Uhr
+      if (knapp) for (const p of [0, st.achtel / 2]) N('klotz', p ? 58 : 62, at(p), 0, 0.16);
       return L + (letzter ? 0.03 : 0);
     }
     // Weit genug voraus, damit auch bei viel Betrieb auf dem Brett keine Note zu spät kommt
@@ -293,9 +289,14 @@
       setze, plane, spieleTakt, los() { if (!uhr) uhr = setInterval(plane, 70); }, stopp(ms) { st = null; O.still(ms || 350); },
       laeuft: () => !!st, zeit: () => t0, titel: () => (st ? st.titel : ''),
       spannung(o) { if (o.knapp != null) knapp = o.knapp; },
+      /** Der Takt, der zum Zeitpunkt t klingt, samt Akkord, Tonart und Melodie. null, wenn dann keine Musik geplant ist */
+      takt: (t) => jetzt.find((j) => st && t >= j.t - 0.001 && t < j.bis - 0.001) || null,
+      /** Nächster Zeitpunkt ab t, der im Takt der Musik liegt, höchstens rund eine Viertelsekunde später */
+      schlag(t) { const j = this.takt(t); if (!j) return t; const q = j.e > 0.27 ? j.e / 2 : j.e; return j.t + Math.ceil((t - j.t) / q - 0.02) * q; },
       /** Der Akkord, der gerade klingt: Töne aufwärts ab Tonhöhe ab */
       harmonie() { const t = ac.currentTime; let h = null; for (const j of jetzt) if (j.t <= t + 0.03) h = j; return h || { a: { r: 2, q: '', t: [2, 6, 9], b: 2 }, ton: 2 }; },
-      leiter(ab, n) { const t = this.harmonie().a.t, o = []; for (let m = ab; o.length < n && m < 110; m++) if (t.includes(m % 12)) o.push(m); return o; },
+      leiter(ab, n) { return this.leiterVon(this.harmonie().a, ab, n); },
+      leiterVon(a, ab, n) { const t = a.t, o = []; for (let m = ab; o.length < n && m < 110; m++) if (t.includes(m % 12)) o.push(m); return o; },
     };
   }
 

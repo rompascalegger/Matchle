@@ -37,7 +37,8 @@ async function vor(p, dabei) { let ok = false, n = 0; p.then(() => { ok = true; 
     for (let k = 0; k < 25 && S.status === 'spiel'; k++) { const zs = K.zuege(S), kauf = Matchle.ENDLOS.laden[k % Matchle.ENDLOS.laden.length][0], i = [...S.z.keys()].filter((q) => K.farbe(S, q) >= 0)[K.ri(r, 40)]; await vor(V.spieleAblauf(K.ablauf(S, k % 2 && i != null ? { wz: kauf, o: { i } } : zs[K.ri(r, zs.length)]))); zuege++; } }
   // jedes Feuerwerk einzeln und mit jedem anderen, auf Brettern mit allen Hindernissen
   let paare = 0;
-  for (let a = 1; a <= 7; a++) for (let b = 0; b <= 7; b++) for (const nr of [3, 47, 96, 128, 175, 218, 245, 268, 288, 299]) {
+  const ORTE = [3, 47, 96, 128, 175, 218, 245, 268, 288, 299], P = q.get('paare') === '0' ? 0 : 21;
+  for (let a = 1; a <= P; a++) for (let b = 0; b <= P; b++) for (const nr of a > 7 || b > 7 ? [ORTE[(a * 3 + b) % 10], ORTE[(a + b * 7 + 5) % 10]] : ORTE) {
     const S = K.neu(LEVEL[nr - 1], a * 100 + b * 7 + nr, {}), li = []; for (let i = 0; i < S.z.length; i++) if (i % S.w < S.w - 1 && K.greifbar(S, i) && S.z[i + 1] && K.greifbar(S, i + 1) && S.z[i].it.k === 0 && S.z[i + 1].it.k === 0 && !S.z[i].it.t && !S.z[i + 1].it.t && !K.wandZwischen(S, i, i + 1) && !K.imRegen(S, i) && !K.imRegen(S, i + 1)) li.push(i);
     if (!li.length) continue; const i = li[li.length >> 1]; Object.assign(S.z[i].it, { sp: a, c: -1 }); if (b) Object.assign(S.z[i + 1].it, { sp: b, c: -1 }); V.lade(S); const m = b ? { a: i, b: i + 1 } : { a: i }; if (!K.erlaubt(S, m)) { fehler.push('nicht erlaubt ' + a + '-' + b); continue; } const ph = K.zug(S, m, true); await vor(V.spiele(ph)); paare++;
   }

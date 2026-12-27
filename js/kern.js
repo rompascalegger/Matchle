@@ -8,8 +8,23 @@
   const M = G.Matchle = G.Matchle || {};
 
   // ---------- Feuerwerk auf dem Brett ----------
-  const RH = 1, RV = 2, FROSCH = 3, BOELLER = 4, RAD = 5, KOMET = 6, NOVA = 7;
-  const SP = { RH, RV, FROSCH, BOELLER, RAD, KOMET, NOVA };
+  const RH = 1, RV = 2, FROSCH = 3, BOELLER = 4, RAD = 5, KOMET = 6, NOVA = 7, WINKEL = 8, DREIZACK = 9, SCHWAERMER = 10, ZWILLING = 11, SCHLANGE = 12, KREUZ = 13, RING = 14, ECKEN = 15, SCHERE = 16, ACHTSTERN = 17, KONFETTI = 18, BLITZ = 19, MUEHLE = 20, METEOR = 21;
+  const SP = { RH, RV, FROSCH, BOELLER, RAD, KOMET, NOVA, WINKEL, DREIZACK, SCHWAERMER, ZWILLING, SCHLANGE, KREUZ, RING, ECKEN, SCHERE, ACHTSTERN, KONFETTI, BLITZ, MUEHLE, METEOR };
+  /* Aus vier Steinen lassen sich 5 Formen legen, aus fünf 12, gedreht und gespiegelt gezählt als eine. Jede hat ihr eigenes
+     Feuerwerk. Die geraden Reihen stehen nicht in der Tabelle: vier geben die Rakete, fünf das Feuerrad.
+     Sechs Steine (35 Formen) geben den Kometen, sieben (108) den Meteor: Beide schlagen in der Form ein, die gelegt wurde. */
+  const FORMEN = {
+    [FROSCH]: ['XX', 'XX'], [WINKEL]: ['X.', 'X.', 'XX'], [DREIZACK]: ['XXX', '.X.'], [SCHWAERMER]: ['XX.', '.XX'],
+    [BOELLER]: ['XX', 'XX', 'X.'], [ZWILLING]: ['X.', 'X.', 'X.', 'XX'], [SCHLANGE]: ['XX..', '.XXX'], [KREUZ]: ['XXX', '.X.', '.X.'], [RING]: ['X.X', 'XXX'], [ECKEN]: ['X..', 'X..', 'XXX'],
+    [SCHERE]: ['X..', 'XX.', '.XX'], [ACHTSTERN]: ['.X.', 'XXX', '.X.'], [KONFETTI]: ['..X.', 'XXXX'], [BLITZ]: ['XX.', '.X.', '.XX'], [MUEHLE]: ['.XX', 'XX.', '.X.'],
+  };
+  // Dieselbe Form gibt immer denselben Schlüssel, egal wie sie gedreht oder gespiegelt liegt. z: [Reihe, Spalte]…
+  function formSchluessel(z) {
+    let best = null;
+    for (let d = 0; d < 8; d++) { const q = z.map(([r, c]) => { if (d & 1) c = -c; if (d & 2) r = -r; return d & 4 ? [c, r] : [r, c]; }), a = Math.min(...q.map((v) => v[0])), b = Math.min(...q.map((v) => v[1])), s = q.map(([r, c]) => String.fromCharCode(97 + r - a, 97 + c - b)).sort().join(''); if (best === null || s < best) best = s; }
+    return best;
+  }
+  const FORMART = {}; for (const s in FORMEN) { const z = []; FORMEN[s].forEach((t, r) => [...t].forEach((x, c) => { if (x === 'X') z.push([r, c]); })); FORMART[formSchluessel(z)] = +s; }
 
   // Deckel liegen über einem Stein.  match: Stein darunter passt noch in Reihen, zug: Stein ist beweglich
   const DECKEL = {
@@ -49,7 +64,7 @@
       if (!a) { z[i] = null; continue; }
       const b = z[i] = { bed: a.bed, hon: a.hon, gl: a.gl, gb: a.gb, it: null, cov: null, wr: a.wr, wb: a.wb, w: a.w };
       const t = a.it;
-      if (t) b.it = { id: t.id, k: t.k, c: t.c, sp: t.sp, t: t.t, hp: t.hp, x: t.x, neu: t.neu };
+      if (t) b.it = { id: t.id, k: t.k, c: t.c, sp: t.sp, t: t.t, hp: t.hp, x: t.x, neu: t.neu, fm: t.fm };
       if (a.cov) b.cov = { t: a.cov.t, hp: a.cov.hp };
     }
     T.z = z;
@@ -318,19 +333,22 @@
   // Welche Form gibt welches Feuerwerk? Drei Steine geben nichts, jede Form ab vier gibt etwas.
   function lohn(g, w) {
     const n = g.z.length;
-    if (n >= 8) return NOVA;
-    if (n >= 6) return KOMET;
-    if (n === 5) return g.h === 5 || g.v === 5 ? RAD : BOELLER;
     if (n < 4) return 0;
-    if (g.h === 4) return RV;
-    if (g.v === 4) return RH;
-    // vier Steine mit Knick: L wird Rakete, die kompakten Formen (Quadrat, T, Z) werden Knallfrosch
-    if (g.h === 3 || g.v === 3) {
-      const mitte = g.z.find((i) => { let m = 0; for (const j of g.z) { const d = Math.abs(i - j); if (d === w || d === 1) m++; } return m === 3; });
-      if (mitte == null) return g.h === 3 ? RV : RH;
-    }
-    return FROSCH;
+    if (n >= 8) return NOVA;
+    if (n === 7) return METEOR;
+    if (n === 6) return KOMET;
+    if (n === 4 && g.h === 4) return RV;
+    if (n === 4 && g.v === 4) return RH;
+    if (g.h === 5 || g.v === 5) return RAD;
+    return FORMART[formSchluessel(g.z.map((i) => [(i / w) | 0, i % w]))];
   }
+  // Die gelegte Form, gemessen von dem Stein aus, der ihrer Mitte am nächsten liegt
+  function formVon(z, w) {
+    const q = z.map((i) => [(i / w) | 0, i % w]), r = q.reduce((s, v) => s + v[0], 0) / q.length, c = q.reduce((s, v) => s + v[1], 0) / q.length;
+    let m = q[0]; for (const v of q) if (Math.hypot(v[0] - r, v[1] - c) < Math.hypot(m[0] - r, m[1] - c) - 1e-9) m = v;
+    return q.map((v) => [v[0] - m[0], v[1] - m[1]]);
+  }
+  const BAUPUNKTE = [0, 0, 0, 0, 80, 140, 200, 260, 320];
 
   // ---------- Ablauf ----------
   function lauf(S, rec) { return { S, ph: rec ? [] : null, ev: null, q: [], qh: 0, ende: 0, ziel: new Set() }; }
@@ -559,7 +577,37 @@
     if (z.it === it) z.it = null;
     S.stat.fw++;
     punkte(R, at, i, 40);
-    wirkung(R, i, it.sp, at, o, it.id);
+    wirkung(R, i, it.sp, at, Object.assign({ fm: it.fm }, o), it.id);
+  }
+  /* Welche Felder trifft ein Feuerwerk am Feld i, und wann? [Reihe, Spalte, Millisekunden]…
+     Frosch, Feuerrad und Kettenblitz suchen sich ihre Felder selbst und stehen darum in wirkung(). */
+  const MITTE = [[-1, -1], [0, -1], [1, -1], [0, 0], [-1, 1], [0, 1], [1, 1]];
+  function muster(sp, i, w, h, fm) {
+    const r = (i / w) | 0, c = i % w, o = [[r, c, 0]], x = (a, b, t) => o.push([r + a, c + b, t]);
+    const zeile = (a, t, ms) => { for (let k = 0; k < w; k++) x(a, k - c, t + Math.abs(k - c) * ms); }, spalte = (b, t, ms) => { for (let k = 0; k < h; k++) x(k - r, b, t + Math.abs(k - r) * ms); };
+    const strahl = (a, b, n, ms) => { for (let k = 1; k <= n; k++) x(a * k, b * k, k * ms); }, seit = c >= w - 1 - c ? -1 : 1, hoch = r >= h - 1 - r ? -1 : 1;
+    const einschlag = (t) => { for (const [a, b] of fm || MITTE) for (const [p, q] of [[0, 0], [0, 1], [1, 0], [1, 1]]) x(2 * a + p, 2 * b + q, t + 45 * Math.round(Math.hypot(2 * a + p, 2 * b + q))); };
+    switch (sp) {
+      case RH: zeile(0, 0, 54); break;
+      case RV: spalte(0, 0, 54); break;
+      case BOELLER: for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (Math.abs(a) + Math.abs(b) < 4) x(a, b, 120 + 65 * Math.max(Math.abs(a), Math.abs(b))); break;
+      case KOMET: if (fm) { einschlag(340); zeile(0, 340, 55); spalte(0, 340, 55); } else for (let a = -1; a <= 1; a++) { zeile(a, 340, 50); spalte(a, 340, 50); } break;
+      case METEOR: einschlag(340); zeile(0, 340, 55); spalte(0, 340, 55); break;
+      case NOVA: for (let a = 0; a < h; a++) for (let b = 0; b < w; b++) x(a - r, b - c, 520 + 72 * Math.round(Math.hypot(a - r, b - c))); break;
+      case WINKEL: strahl(0, seit, w, 58); strahl(hoch, 0, h, 58); break;                       // zwei Strahlen im rechten Winkel
+      case DREIZACK: strahl(0, -1, 4, 62); strahl(0, 1, 4, 62); strahl(hoch, 0, 4, 62); break;
+      case SCHWAERMER: for (let k = 0; k < w; k++) x((k - c) & 1 ? hoch : 0, k - c, Math.abs(k - c) * 62); break;
+      case ZWILLING: for (const a of [-1, 1]) zeile(r + a < 0 || r + a >= h ? 0 : a, 60, 54); break;
+      case SCHLANGE: for (let k = -9; k <= 9; k++) { const a = [0, 1, 0, -1][((k % 4) + 4) % 4]; x(a, k, Math.abs(k) * 60); x(k, a, 40 + Math.abs(k) * 60); } break;
+      case KREUZ: zeile(0, 0, 54); spalte(0, 0, 54); break;
+      case RING: { let k = 0; const p = [-2, -2]; for (const [a, b] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (let q = 0; q < 4; q++) { x(p[0], p[1], 120 + 42 * k++); p[0] += a; p[1] += b; } break; }
+      case ECKEN: for (const a of [0, h - 1]) for (const b of [0, w - 1]) for (let p = 0; p < 3; p++) for (let q = 0; p + q < 3; q++) x(a + (a ? -p : p) - r, b + (b ? -q : q) - c, 420 + 80 * (p + q)); break;
+      case SCHERE: for (const a of [-1, 1]) for (const b of [-1, 1]) strahl(a, b, 9, 62); break;
+      case ACHTSTERN: for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) strahl(a, b, 9, 58); break;
+      case KONFETTI: for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const d = Math.abs(a) + Math.abs(b); if (d && d < 5 && !(d & 1)) x(a, b, 100 + 95 * (d >> 1) + ((a * 3 + b * 5 + 40) % 4) * 28); } break;
+      case MUEHLE: for (let k = 0; k < 4; k++) [[-1, 0], [-2, 0], [-2, 1], [-3, 1], [-3, 2]].forEach(([a, b], q) => { for (let d = 0; d < k; d++) [a, b] = [b, -a]; x(a, b, 90 + 80 * q); }); break;
+    }
+    return o;
   }
   // Wirkung eines Feuerwerks am Feld i (id: Sprite, das dabei verschwindet)
   function wirkung(R, i, sp, at, o, id) {
@@ -573,32 +621,28 @@
       for (let j = 0; j < S.z.length; j++) if (f >= 0 && farbe(S, j) === f) zi.push(j);
       ev(R, at, 'boom', { s: sp, i, id, f, z: zi });
       x(r, c, 0);
-      zi.forEach((j, k) => plan(R, at + 380 + k * 28, j, 'x', wl, -1));
+      zi.forEach((j, k) => plan(R, at + 440 + k * 34, j, 'x', wl, -1));
       return;
     }
     if (sp === FROSCH) {
       ev(R, at, 'boom', { s: sp, i, id });
       x(r, c, 0); for (const [a, b] of NACHBAR) x(r + a, c + b, 60);
       const n = o.n || 1;
-      for (let k = 0; k < n; k++) froschSprung(R, i, at + 90 + k * 110, o.last);
+      for (let k = 0; k < n; k++) froschSprung(R, i, at + 90 + k * 110, o.last, o.fm);
+      return;
+    }
+    if (sp === BLITZ) {                                 // springt über die sechs wichtigsten Felder
+      const zi = []; for (let k = 0; k < 6; k++) { const j = zielfeld(S, R.ziel, i); if (j < 0) break; R.ziel.add(j); zi.push(j); }
+      ev(R, at, 'boom', { s: sp, i, id, z: zi }); x(r, c, 0);
+      zi.forEach((j, k) => plan(R, at + 180 + k * 120, j, 'x', wl, -1));
       return;
     }
     ev(R, at, 'boom', { s: sp, i, id });
-    switch (sp) {
-      case RH: for (let k = 0; k < w; k++) x(r, k, Math.abs(k - c) * 42); break;
-      case RV: for (let k = 0; k < h; k++) x(k, c, Math.abs(k - r) * 42); break;
-      case BOELLER:
-        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (Math.abs(a) + Math.abs(b) < 4) x(r + a, c + b, 90 + 40 * Math.max(Math.abs(a), Math.abs(b)));
-        break;
-      case KOMET:
-        for (let a = -1; a <= 1; a++) { for (let k = 0; k < w; k++) x(r + a, k, 260 + Math.abs(k - c) * 40); for (let k = 0; k < h; k++) x(k, c + a, 260 + Math.abs(k - r) * 40); }
-        break;
-      case NOVA:
-        for (let a = 0; a < h; a++) for (let b = 0; b < w; b++) x(a, b, 420 + 55 * Math.round(Math.hypot(a - r, b - c)));
-        break;
-    }
+    for (const [rr, cc, t] of muster(sp, i, w, h, o.fm)) x(rr, cc, t);
+    // Der Meteor schlägt ein zweites Mal in seiner Form ein, auf dem wichtigsten Ziel
+    if (sp === METEOR && !o.zweiter) planFn(R, at + 720, (t) => { const j = zielfeld(S, R.ziel, i); if (j < 0) return; R.ziel.add(j); wirkung(R, j, METEOR, t, { fm: o.fm, zweiter: 1 }, 0); });
   }
-  function froschSprung(R, i, at, last) {
+  function froschSprung(R, i, at, last, fm) {
     const S = R.S;
     planFn(R, at, (t0) => {
       const j = zielfeld(S, R.ziel, i);
@@ -607,7 +651,7 @@
       ev(R, t0, 'sprung', { i, j, last: last || 0 });
       const t1 = t0 + 560;
       ev(R, t1, 'landung', { j });
-      if (last) planFn(R, t1, (t2) => { wirkung(R, j, last, t2, {}, 0); });
+      if (last) planFn(R, t1, (t2) => { wirkung(R, j, last, t2, { fm }, 0); });
       else plan(R, t1, j, 'x', ++S.wid, -1);
     });
   }
@@ -659,34 +703,43 @@
     const x = (rr, cc, t) => { if (rr >= 0 && cc >= 0 && rr < h && cc < w) plan(R, at + t, rr * w + cc, 'x', wl, -1); };
     // Kreuz aus Reihen und Spalten, je Seite q0 Felder breiter
     const kreuz = (q0, t, ms) => { for (let q = -q0; q <= q0; q++) { for (let k = 0; k < w; k++) x(r + q, k, t + Math.abs(k - c) * ms); for (let k = 0; k < h; k++) x(k, c + q, t + Math.abs(k - r) * ms); } };
-    const raketen = (q0) => { const o = q0 ? { gross: 1 } : {}; ev(R, at, 'boom', Object.assign({ s: RH, i }, o)); ev(R, at, 'boom', Object.assign({ s: RV, i }, o)); kreuz(q0, q0 ? 90 : 0, 42); };
-    const grossBoeller = (t) => { ev(R, at + t, 'boom', { s: BOELLER, i, gross: 1 }); for (let q = -4; q <= 4; q++) for (let k = -4; k <= 4; k++) if (Math.abs(q) + Math.abs(k) < 7) x(r + q, c + k, t + 90 + 45 * Math.max(Math.abs(q), Math.abs(k))); };
-    const grossKomet = (q0, t) => { ev(R, at + t, 'boom', { s: KOMET, i, gross: 1 }); kreuz(q0, t + 260, 40); };
+    const raketen = (q0) => { const o = q0 ? { gross: 1 } : {}; ev(R, at, 'boom', Object.assign({ s: RH, i }, o)); ev(R, at, 'boom', Object.assign({ s: RV, i }, o)); kreuz(q0, q0 ? 90 : 0, 54); };
+    const grossBoeller = (t) => { ev(R, at + t, 'boom', { s: BOELLER, i, gross: 1 }); for (let q = -4; q <= 4; q++) for (let k = -4; k <= 4; k++) if (Math.abs(q) + Math.abs(k) < 7) x(r + q, c + k, t + 120 + 62 * Math.max(Math.abs(q), Math.abs(k))); };
+    const grossKomet = (q0, t) => { ev(R, at + t, 'boom', { s: KOMET, i, gross: 1 }); kreuz(q0, t + 340, 50); };
     // Feuerrad mit Partner: Steine der häufigsten Farbe werden selbst zum Partner. Sind es mehr als `viele`, verbrennt der Rest.
-    const verwandle = (art, viele) => {
+    const verwandle = (art, viele, fm) => {
       const f = haeufigste(S), zi = [];
       for (let j = 0; j < S.z.length; j++) if (f >= 0 && farbe(S, j) === f && S.z[j].it && !S.z[j].cov) zi.push(j);
       ev(R, at, 'boom', { s: RAD, i, f, z: zi });
       const n = Math.min(viele, zi.length), wer = new Set(); for (let k = 0; k < n; k++) wer.add(zi[Math.floor((k + 0.5) * zi.length / n)]);
       let nr = 0;
       zi.forEach((j, k) => {
-        if (!wer.has(j)) { plan(R, at + 380 + k * 28, j, 'x', wl, -1); return; }
+        if (!wer.has(j)) { plan(R, at + 440 + k * 34, j, 'x', wl, -1); return; }
         const m = nr++;
-        planFn(R, at + 380 + k * 28, (t) => {
+        planFn(R, at + 440 + k * 34, (t) => {
           const z = S.z[j];
           if (!z.it || z.it.k !== 0 || z.it.sp) return;
           const alt = z.it, sp = rak(art) ? (m % 2 ? RV : RH) : art;
           zielTreffer(R, t, 'farbe', j, alt.c);
           if (alt.t) { zielTreffer(R, t, alt.t, j); if (alt.t === 'schluessel' && --S.schl === 0) gitterAuf(R, t + 260); }
-          z.it = { id: ++S.nid, k: 0, c: -1, sp, t: '', hp: 0, x: 0, neu: S.phase };
-          ev(R, t, 'mach', { i: j, id: z.it.id, s: sp, alt: alt.id });
+          z.it = { id: ++S.nid, k: 0, c: -1, sp, t: '', hp: 0, x: 0, neu: S.phase, fm };
+          ev(R, t, 'mach', { i: j, id: z.it.id, s: sp, alt: alt.id, fm });
           const it = z.it;
-          planFn(R, at + 760 + zi.length * 28 + m * (sp >= KOMET ? 340 : 60), (t2) => { if (S.z[j].it === it) zuenden(R, j, it, t2, {}); });
+          planFn(R, at + 840 + zi.length * 34 + m * (sp === KOMET || sp === NOVA || sp === METEOR ? 340 : 70), (t2) => { if (S.z[j].it === it) zuenden(R, j, it, t2, {}); });
         });
       });
     };
     x(r, c, 0);
-    if (B === NOVA) {
+    if (B >= WINKEL) {
+      // Die übrigen Feuerwerke folgen vier einfachen Regeln, je nach Partner
+      if (A === RAD) verwandle(B, B === METEOR ? 3 : B === ACHTSTERN ? 6 : 99, b.fm);
+      else if (A === FROSCH) wirkung(R, i, FROSCH, at + 60, { last: B, n: 2, fm: b.fm }, 0);
+      else if (A === NOVA) { wirkung(R, i, B, at, { fm: b.fm }, 0); wirkung(R, i, NOVA, at + 480, {}, 0); wirkung(R, i, NOVA, at + 1100, {}, 0); }
+      else {                                            // beide zugleich, danach noch einmal beide auf dem wichtigsten Ziel
+        const beide = (q, t) => { wirkung(R, q, A, t, { fm: a.fm }, 0); wirkung(R, q, B, t + 40, { fm: b.fm }, 0); };
+        beide(i, at); planFn(R, at + 640, (t) => { const j = zielfeld(S, R.ziel, i); if (j < 0) return; R.ziel.add(j); beide(j, t); });
+      }
+    } else if (B === NOVA) {
       if (A === NOVA) for (let k = 0; k < 3; k++) wirkung(R, i, NOVA, at + 60 + k * 560, {}, 0);
       else if (A === RAD) verwandle(NOVA, 3);
       else if (A === FROSCH) { wirkung(R, i, NOVA, at + 60, {}, 0); wirkung(R, i, FROSCH, at + 620, { last: NOVA }, 0); }
@@ -702,7 +755,7 @@
     } else if (B === RAD) {
       if (A === RAD) {                                  // zwei Räder holen zwei Farben, dann alles übrige
         const f1 = haeufigste(S), f2 = haeufigste(S, f1);
-        [f1, f2].forEach((f, k) => { const zi = []; for (let j = 0; j < S.z.length; j++) if (f >= 0 && farbe(S, j) === f) zi.push(j); if (!zi.length) return; ev(R, at + k * 240, 'boom', { s: RAD, i, f, z: zi }); zi.forEach((j, q) => plan(R, at + k * 240 + 380 + q * 28, j, 'x', wl, -1)); });
+        [f1, f2].forEach((f, k) => { const zi = []; for (let j = 0; j < S.z.length; j++) if (f >= 0 && farbe(S, j) === f) zi.push(j); if (!zi.length) return; ev(R, at + k * 240, 'boom', { s: RAD, i, f, z: zi }); zi.forEach((j, q) => plan(R, at + k * 240 + 440 + q * 34, j, 'x', wl, -1)); });
         wirkung(R, i, NOVA, at + 700, {}, 0); wirkung(R, i, NOVA, at + 1260, {}, 0);
       } else verwandle(A, 99);
     } else if (rak(A) && rak(B)) raketen(0);
@@ -829,10 +882,10 @@
         // erst die Steine selbst …
         for (const i of g.z) treffer(R, i, 'm', 0, w, g.c);
         if (platz >= 0 && !S.z[platz].it) {
-          const it = { id: ++S.nid, k: 0, c: -1, sp, t: '', hp: 0, x: 0, neu: S.phase };
+          const it = { id: ++S.nid, k: 0, c: -1, sp, t: '', hp: 0, x: 0, neu: S.phase, fm: sp === KOMET || sp === METEOR ? formVon(g.z, S.w) : undefined };
           S.z[platz].it = it;
-          ev(R, 200, 'mach', { i: platz, id: it.id, s: sp });
-          S.punkte += 30 * sp;
+          ev(R, 200, 'mach', { i: platz, id: it.id, s: sp, fm: it.fm, form: 1 });
+          S.punkte += BAUPUNKTE[Math.min(8, g.z.length)];
         }
         // … dann die Nachbarfelder
         for (const i of g.z) {
@@ -1155,9 +1208,9 @@
         ev(R, t, 'funke', { j: q }); plan(R, t + 260, q, 'x', ++S.wid, -1);
       }); break;
       case 'spiegelkugel': {
-        const fw = []; for (let q = 0; q < n; q++) if (S.z[q] && S.z[q].it && S.z[q].it.sp) fw.push([q, S.z[q].it.sp]);
+        const fw = []; for (let q = 0; q < n; q++) if (S.z[q] && S.z[q].it && S.z[q].it.sp) fw.push([q, S.z[q].it.sp, S.z[q].it.fm]);
         if (!fw.length) fw.push([-1, RH], [-1, BOELLER]);
-        fw.slice(0, 8).forEach(([q, sp], k) => zaubere(R, sp, t0 + 150 + k * 90, q));
+        fw.slice(0, 8).forEach(([q, sp, fm], k) => zaubere(R, sp, t0 + 150 + k * 90, q, fm));
         ev(R, t0 + 700, 'ende', {}); break;
       }
       case 'tauwetter': for (let q = 0; q < n; q++) if (S.z[q] && S.z[q].cov) plan(R, t0 + 120 + ((q / w) | 0) * 60, q, 'x', wl, -1); break;
@@ -1184,17 +1237,18 @@
     }
   }
   // verwandelt einen gewöhnlichen Stein in Feuerwerk
-  function zaubere(R, sp, at, von) {
+  function zaubere(R, sp, at, von, fm) {
     const S = R.S, o = [];
     for (let q = 0; q < S.z.length; q++) if (normalFrei(S, q) && !imRegen(S, q)) o.push(q);
     if (!o.length) return;
     const q = o[ri(S, o.length)], it = S.z[q].it;
-    it.sp = sp; it.c = -1; it.neu = S.phase;
-    ev(R, at, 'wandel', { i: q, id: it.id, s: sp, von });
+    it.sp = sp; it.c = -1; it.neu = S.phase; it.fm = fm;
+    ev(R, at, 'wandel', { i: q, id: it.id, s: sp, von, fm });
   }
 
   // Abschlussfeuerwerk: Jeder übrige Zug wird zu einem Feuerwerk und bringt starke Punkte.
   // Punkte gibt es fest: je übrigen Zug und je Feuerwerk, das beim Sieg noch auf dem Brett liegt. Der Zufall zählt nicht mit.
+  const SCHAU = [RH, RV, BOELLER, WINKEL, DREIZACK, ZWILLING, KREUZ, RING, SCHERE, KONFETTI, MUEHLE, ACHTSTERN];
   function finale(S, rec) { const R = lauf(S, rec); for (const _ of finaleLauf(R)) { /* ohne Halt durchspielen */ } return R.ph; }
   // dasselbe zum Mitspielen: Wer reinfunkt, zündet einen der übrigen Züge selber und bekommt die Funkpunkte dazu
   function schluss(S) { const R = lauf(S, true); return mitspiel(R, finaleLauf(R)); }
@@ -1207,7 +1261,7 @@
       const da = []; for (let q = 0; q < S.z.length; q++) if (S.z[q] && S.z[q].it && S.z[q].it.sp && !S.z[q].cov) da.push(q);
       if (!m && (!da.length || nachher++)) break; // nach dem letzten Zug nur noch eine Runde, sie bringt keine Punkte mehr
       phaseAuf(R, 'hit');
-      for (let j = 0; j < m; j++) { zaubere(R, [RH, RV, BOELLER][ri(S, 3)], j * 90, -2); S.mv--; S.fest += RESTPUNKTE; ev(R, j * 90, 'restzug', { mv: S.mv, s: S.fest, p: (alle - S.mv) * RESTPUNKTE }); }
+      for (let j = 0; j < m; j++) { zaubere(R, SCHAU[ri(S, SCHAU.length)], j * 90, -2); S.mv--; S.fest += RESTPUNKTE; ev(R, j * 90, 'restzug', { mv: S.mv, s: S.fest, p: (alle - S.mv) * RESTPUNKTE }); }
       ev(R, m * 90 + 260, 'ende', {}); phaseZu(R); yield* halt(R);
       phaseAuf(R, 'hit');
       let q2 = 0;
@@ -1235,5 +1289,5 @@
     return o;
   };
 
-  M.Kern = { SP, RESTPUNKTE, FWPUNKTE, STEINPUNKTE, kette, DECKEL, GLUT, ZEI, neu, klon, zug, ablauf, werkzeug, finale, schluss, zuege, erlaubt, greifbar, beweglich, farbe, gruppen, lohn, gewonnen, statik, packe, entpacke, imRegen, nachbarn, wandZwischen, zielfeld, rnd, ri };
+  M.Kern = { SP, FORMEN, formSchluessel, formVon, muster, RESTPUNKTE, FWPUNKTE, STEINPUNKTE, kette, DECKEL, GLUT, ZEI, neu, klon, zug, ablauf, werkzeug, finale, schluss, zuege, erlaubt, greifbar, beweglich, farbe, gruppen, lohn, gewonnen, statik, packe, entpacke, imRegen, nachbarn, wandZwischen, zielfeld, rnd, ri };
 })(typeof self !== 'undefined' ? self : this);

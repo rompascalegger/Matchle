@@ -7,9 +7,9 @@
 <script>
 document.fonts.load('20px "Bowlby One"').then(() => {
   const { bild, Z, etikett } = Matchle.Zeichnen, li = [];
-  for (let i = 0; i < 6; i++) li.push(['stein' + i]); for (let i = 1; i < 8; i++) li.push(['fw' + i]);
+  for (let i = 0; i < 6; i++) li.push(['stein' + i]); for (let i = 1; i < 22; i++) li.push(['fw' + i]); Matchle.POWERUPS.filter((p) => p.mu).forEach((p) => li.push(['form', p.id]));
   li.push(['asche', 1], ['asche', 2], ['kiste', 1], ['kiste', 2], ['kiste', 3], ['kette', 1], ['kette', 2], ['kohle', 1], ['kohle', 2], ['eis', 1], ['eis', 2], ['wachs'], ['siegel', 10], ['siegel', 23], ['mauerU'], ['mauerR'], ['zuender', 12], ['zuender', 3], ['paket'], ['granit', 1], ['granit', 2], ['gitter'], ['schluessel'], ['spinne', 3], ['netz'], ['honig'], ['katze', 2], ['chamaeleon', 4], ['tresor', 3], ['tresor', 2], ['wirbel'], ['wolke'], ['birne', 0], ['birne', 1], ['kugel'], ['loch'], ['maulwurf'], ['loescher', 3], ['schaum'], ['zwilling', 1], ['zwilling', 3, 1], ['geist']);
-  Matchle.POWERUPS.slice(6).forEach((p) => li.push([p.id])); li.push(['funke'], ['stern', 1], ['stern', 0], ['hand']);
+  Matchle.POWERUPS.filter((p) => p.art !== 'fw').forEach((p) => li.push([p.id])); li.push(['funke'], ['stern', 1], ['stern', 0], ['hand']);
   for (const [n, a, b] of li) { const d = document.createElement('div'), v = bild(n, 112, a, b); v.style.width = '84px'; d.append(v, n + (a == null ? '' : ' ' + a)); s.append(d); }
   for (const a of [0, 0.5, 1]) { const v = bild('laterne', 60, a, 0, 2.4); v.style.width = '84px'; const d = document.createElement('div'); d.append(v, 'laterne ' + a); s.append(d); }
   { const v = bild('speier', 60, 0, 0, 2.4); v.style.width = '84px'; const d = document.createElement('div'); d.append(v, 'speier'); s.append(d); }

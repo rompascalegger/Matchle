@@ -3,7 +3,7 @@
 <style>body{font:16px/1.5 system-ui;margin:20px;background:#1c1238;color:#fbeed3;max-width:900px}button{font:inherit;margin:3px;padding:6px 12px}pre{white-space:pre-wrap}</style>
 <h1>Orchesterprobe</h1><p id="st">Instrumente werden gebaut …</p>
 <h2>Stücke</h2><div id="stuecke"></div><p><label><input id="knapp" type="checkbox"> fast abgebrannt</label> <button id="halt">Halt</button></p>
-<h2>Instrumente</h2><div id="instr"></div><h2>Messung</h2><button id="messen">Instrumente und Noten</button><button id="pegel">Lautstärke in echten Partien</button><pre id="aus"></pre>
+<h2>Instrumente</h2><div id="instr"></div><h2>Messung</h2><button id="messen">Instrumente und Noten</button><button id="pegel">Lautstärke in echten Partien</button><button id="unruhe">Ruhe in echten Partien</button><pre id="aus"></pre>
 <script src="../js/orchester.js"></script><script src="../js/ton.js"></script>
 <script>
 const O = Matchle.Orchester, D = document, $ = (i) => D.getElementById(i); let ac, H, KA;
@@ -33,11 +33,22 @@ async function lautheit(b, fenster, schritt) { const c = new OfflineAudioContext
 const seiten = (b) => { let l = 0, r = 0; for (const x of b.getChannelData(0)) l += x * x; for (const x of b.getChannelData(1)) r += x * x; return +(10 * Math.log10(l / r)).toFixed(1); };
 const mitte = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1], f1 = (x) => +x.toFixed(1), spitze = (b) => { let m = 0; for (const x of b.getChannelData(0)) m = Math.max(m, Math.abs(x)); return +m.toFixed(2); };
 /* Eine wilde Partie: alle paar Sekunden eine lange Kette, dazu die grössten Feuerwerke und Reinfunken */
-const WILD = (sek, ab) => { const o = [], gross = ['nova', 'komet', 'boeller', 'rad', 'knall', 'glut', 'rakete', 'landung']; let q = 0; for (let t = ab; t < sek - 3; t += 4) { for (let k = 1; k <= 8; k++) o.push([t + k * 0.3, 'treffer', k]); o.push([t, 'tausch'], [t + 0.9, 'funkt', 2], [t + 1.1, gross[q % 8]], [t + 1.7, gross[(q + 3) % 8]], [t + 2, 'mach'], [t + 2.2, 'zielvoll'], [t + 2.4, 'stern', q % 3]); q++; } return o; };
+const WILD = (sek, ab) => { const o = [], gross = ['nova', 'komet', 'boeller', 'rad', 'knall', 'glut', 'rakete', 'landung']; let q = 0; for (let t = ab; t < sek - 3; t += 4) { for (let k = 1; k <= 8; k++) o.push([t + k * 0.3, 'treffer', k]); o.push([t, 'tausch'], [t + 0.9, 'funkt', 2], [t + 1.1, gross[q % 8]], [t + 1.1, 'knistern', 1 + q % 3], [t + 1.7, gross[(q + 3) % 8]], [t + 1.7, 'knistern', 2], [t + 2, 'mach'], [t + 2.2, 'zielvoll'], [t + 2.4, 'stern', q % 3]); q++; } return o; };
 window.WILD = WILD;
 window.verlauf = async (sz, sek, liste, wege, knapp) => { const b = await Matchle.Ton._probe(sek, sz, liste || [], wege || ['musik'], knapp), k = 2, v = (await lautheit(b, 3, 0.5)).slice(k * 2, -4), m = (await lautheit(b, 0.4, 0.1)).slice(k * 10, -20), M = mitte(v); return { mittel: M, lauter: f1(Math.max(...v) - M), leiser: f1(M - Math.min(...v)), schlag: f1(Math.max(...m) - M), spitze: spitze(b), seiten: seiten(b), v }; };
-const ORTE = { Zündholzwalzer: { was: 'level', nr: 1 }, Zunderpolka: { was: 'level', nr: 2 }, Glutnacht: { was: 'level', nr: 4 }, Funkentanz: { was: 'level', nr: 6 }, Ouvertüre: { was: 'regal' }, Endlos: { was: 'endlos' } };
+const ORTE = { Zündholzwalzer: { was: 'level', nr: 1 }, Zunderhüpfer: { was: 'level', nr: 2 }, Glutnacht: { was: 'level', nr: 4 }, Funkentanz: { was: 'level', nr: 6 }, Spaziergang: { was: 'regal' }, Endlos: { was: 'endlos' } };
 window.pegel = async (sek) => { const o = {}; for (const n in ORTE) { const a = await verlauf(ORTE[n], sek || 100), b = await verlauf(ORTE[n], sek || 100, WILD(sek || 100, 8), ['musik', 'stich'], 60), k = ({ mittel, lauter, leiser, schlag, spitze, seiten }) => ({ mittel, lauter, leiser, schlag, spitze, seiten }); o[n] = { allein: k(a), wild: k(b) }; } return o; };
+/* Wie unruhig ist es? Zählt in einer nachgestellten Partie die Tonanfänge je Sekunde (Musik und Spiel getrennt) und den Anteil,
+   der schneller als 0.12 Sekunden aufeinander folgt. Dazu, ob die Melodie der Ketten zu Akkord und Musik passt. */
+const PARTIE = (sek) => { const o = [], F = ['rakete', 'boeller', 'mach', 'rad', 'landung', 'komet', 'zielvoll', 'nova']; let q = 0; for (let t = 5; t < sek - 5; t += 3.2) { o.push([t, 'tausch']); const n = 1 + (q * 7) % 5; for (let k = 1; k <= n; k++) { o.push([t + 0.2 + (k - 1) * 0.5, 'treffer', k]); if (k === 2) o.push([t + 0.8, F[q % 8]]); if (k === 3) o.push([t + 1.3, 'funkt', 1]); for (let z = 0; z < 3; z++) o.push([t + 0.6 + (k - 1) * 0.5 + z * 0.1, 'ziel']); } q++; } return o; };
+window.ruhe = async (sz, sek, liste) => {
+  const O = Matchle.Orchester, alt = O.baue, N = []; O.baue = (...a) => { const h = alt(...a); h.note = (art, m, t, d, v, R, p, b) => { if (v > 0.003) N.push({ art, m, t, d, v, mus: R === h.musik, sang: !!b }); return b ? { ende() {} } : undefined; }; return h; };
+  try { await Matchle.Ton._probe(sek, sz, liste || [], ['musik', 'stich']); } finally { O.baue = alt; }
+  const teil = (l) => { const t = l.map((n) => n.t).sort((a, b) => a - b), e = []; for (const x of t) if (!e.length || x - e[e.length - 1] > 0.025) e.push(x); const d = e.slice(1).map((x, i) => x - e[i]); return { proSek: f1(e.length / sek), schnell: Math.round(d.filter((x) => x < 0.12).length / Math.max(1, d.length) * 100), noten: f1(l.length / sek) }; };
+  return { musik: teil(N.filter((n) => n.mus)), spiel: teil(N.filter((n) => !n.mus)), gesang: N.filter((n) => n.sang && n.art === 'klarinette').map((n) => [f1(n.t), n.m, +n.d.toFixed(2)]), N };
+};
+window.ruheAlle = async (sek) => { const o = {}; for (const n in ORTE) { const r = await ruhe(ORTE[n], sek || 60, PARTIE(sek || 60)); o[n] = { musik: r.musik, spiel: r.spiel }; } return o; };
+$('unruhe').onclick = async () => { $('aus').textContent = JSON.stringify(await ruheAlle(), null, 1).replace(/\n {3}/g, ' '); };
 $('pegel').onclick = async () => { $('aus').textContent = 'misst, das dauert etwas …'; $('aus').textContent = JSON.stringify(await pegel(), null, 1).replace(/\n {3}/g, ' '); };
 $('messen').onclick = async () => { $('aus').textContent = 'misst …'; await new Promise((r) => setTimeout(r, 30)); $('aus').textContent = JSON.stringify(await messe(), null, 1); };
 </script></html>
